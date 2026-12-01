@@ -857,7 +857,7 @@
   },
   {
    "id": "SC-096",
-   "purpose": "ViVeTool: sabit surum+SHA-256 indirme, ID dogrulama, /query ayristirma, sozluk arama, degisiklikten once /export, tek UAC, yalniz kendi ViVeTool.exe ve izinli komutlar; Windows CI da gercek ac/sorgula/sifirla",
+   "purpose": "ViVeTool: sabit surum+SHA-256 indirme, ID dogrulama, /query ayristirma, sozluk arama, degisiklikten once /export, tek UAC, yalniz kendi ViVeTool.exe ve izinli komutlar; Windows CI da gercek ac/sorgula/sifirla; 4.6.2: onay kutulu coklu secim + listeler arasi esitleme, okunur ad/alan, AI aciklama (yalniz istenen ID, onbellek)",
    "type": "unit+gui+windows",
    "script": "tests/test_core.py::vive_tool, tests/test_gui_nav.py, tests/test_windows.py (vive.*)",
    "required_for_package": true

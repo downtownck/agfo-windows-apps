@@ -6,6 +6,7 @@ ViVeTool depoya konmaz: ilk kullanimda resmi GitHub surumu indirilir ve SHA-256 
 Her degisiklikten once mevcut ozel yapilandirmalar /export ile yedeklenir; geri almak /import /replace ile birebirdir."""
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import re
@@ -160,4 +161,97 @@ def search(dictionary, query, limit=300):
             out.append((name, fid))
             if len(out) >= limit:
                 break
+    return out
+
+
+# ---------------------------------------------------------------- 4.6.2: okunur ad, alan, açıklama (yerel önbellek + AI)
+def humanize(name):
+    """'StartMenuRecommendedSectionToggle' -> 'Start Menu Recommended Section Toggle'."""
+    s = re.sub(r'[_\-.]+', ' ', str(name or ''))
+    s = re.sub(r'(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])', ' ', s)
+    s = re.sub(r'(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])', ' ', s)
+    return re.sub(r'\s+', ' ', s).strip()
+
+
+# (anahtar kelimeler, Türkçe alan) — ilk eşleşen kazanır; kelimeler okunur ad üzerinde, küçük harfle aranır
+AREAS = (
+    (('start menu', 'startmenu', 'start '), 'Başlat menüsü'),
+    (('taskbar', 'system tray', 'systray', 'tray '), 'Görev çubuğu'),
+    (('file explorer', 'explorer', 'shell'), 'Dosya Gezgini / kabuk'),
+    (('copilot', 'recall', 'click to do', ' ai ', 'semantic', 'studio effects'), 'Copilot / AI'),
+    (('widget', 'news', 'feeds'), 'Pencere öğeleri'),
+    (('search',), 'Arama'),
+    (('settings', 'setting '), 'Ayarlar'),
+    (('notification', 'toast', 'action center', 'quick settings'), 'Bildirim / hızlı ayarlar'),
+    (('lock screen', 'lockscreen', 'login', 'logon', 'sign in', 'hello'), 'Kilit / oturum açma'),
+    (('snap', 'window', 'desktop', 'virtual desktop', 'alt tab'), 'Pencere / masaüstü'),
+    (('wifi', 'wi fi', 'network', 'ethernet', 'vpn', 'dns', 'cellular'), 'Ağ'),
+    (('bluetooth',), 'Bluetooth'),
+    (('audio', 'sound', 'volume', 'speaker', 'microphone', 'mic '), 'Ses'),
+    (('display', 'hdr', 'brightness', 'monitor', 'graphics', 'gpu'), 'Ekran / grafik'),
+    (('battery', 'power', 'energy', 'sleep'), 'Güç / pil'),
+    (('update', 'windows update'), 'Windows Update'),
+    (('defender', 'security', 'smart app', 'firewall', 'bitlocker', 'passkey'), 'Güvenlik'),
+    (('store', 'app install', 'winget'), 'Microsoft Store / uygulama'),
+    (('edge', 'browser', 'web '), 'Edge / web'),
+    (('touch', 'pen', 'tablet', 'keyboard', 'mouse', 'gesture', 'input'), 'Giriş (dokunma/kalem/klavye)'),
+    (('camera', 'webcam', 'photo', 'paint', 'snipping', 'notepad', 'clock'), 'Yerleşik uygulamalar'),
+    (('phone', 'android', 'mobile'), 'Telefon bağlantısı'),
+    (('narrator', 'accessibility', 'magnifier', 'voice access', 'caption'), 'Erişilebilirlik'),
+    (('wsl', 'linux', 'sandbox', 'hyper v', 'dev drive', 'developer'), 'Geliştirici'),
+    (('print', 'printer', 'scanner'), 'Yazıcı'),
+    (('storage', 'disk', 'backup', 'one drive', 'onedrive'), 'Depolama / yedek'),
+    (('game', 'gaming', 'xbox'), 'Oyun'),
+)
+
+
+def area(name):
+    h = ' %s ' % humanize(name).lower()
+    for keys, label in AREAS:
+        # 'kelime ' (sonu boşluklu) tam kelime; diğerleri kelime başından önek olarak aranır
+        if any(re.search(r'\b' + re.escape(k.strip()) + (r'\b' if k.endswith(' ') else ''), h) for k in keys):
+            return label
+    return ''
+
+
+NOTES_FILE = 'vivetool-aciklamalar.json'
+
+
+def load_notes(app_data_dir):
+    try:
+        d = json.loads((pathlib.Path(app_data_dir) / NOTES_FILE).read_text(encoding='utf-8'))
+        return {str(k): str(v) for k, v in d.items() if re.fullmatch(r'\d{1,10}', str(k)) and str(v).strip()} if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_notes(app_data_dir, notes):
+    p = pathlib.Path(app_data_dir) / NOTES_FILE
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix('.tmp')
+    tmp.write_text(json.dumps(notes, ensure_ascii=False, indent=0, sort_keys=True), encoding='utf-8')
+    tmp.replace(p)
+
+
+AI_LIMIT = 40
+
+
+def ai_question(items):
+    """items: [(id, ad)] -> AI'ya gidecek soru. Yanıt her satırda 'ID | açıklama' biçiminde istenir."""
+    rows = '\n'.join('%s | %s' % (fid, name or '(adı bilinmiyor)') for fid, name in items[:AI_LIMIT])
+    return ('Aşağıdaki Windows 11 özellik bayraklarını (ViVeTool feature ID, ad) Türkçe açıkla. Her biri için TEK satır yaz, biçim tam olarak: '
+            'ID | ne işe yarar (en çok 20 kelime) | önerim: güvenli / deneysel / dokunma. Adından anlaşılmıyorsa "belirsiz" de, uydurma. '
+            'Başka metin, başlık ya da madde işareti ekleme.\n\n' + rows)
+
+
+def parse_ai_notes(text, ids):
+    """'12345678 | açıklama | önerim: …' satırları -> {id: 'açıklama · önerim: …'}; yalnız istenen ID'ler kabul edilir."""
+    want, out = set(str(i) for i in ids), {}
+    for raw in str(text or '').splitlines():
+        m = re.match(r'^\W*?(\d{1,10})\W*\s*[|:\-–]\s*(.+)$', raw.strip())
+        if not m or m.group(1) not in want:
+            continue
+        parts = [p.strip(' *`') for p in m.group(2).split('|') if p.strip(' *`')]
+        if parts:
+            out[m.group(1)] = ' · '.join(parts)[:300]
     return out

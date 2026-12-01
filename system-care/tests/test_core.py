@@ -1753,5 +1753,23 @@ def vive_tool():
     assert 'RequireAdmin' in vr and "tools\\vivetool" in vr and "'ViVeTool.exe'" in vr and 'Izin verilmeyen komut' in vr
     assert "('Windows özellikleri', self._tab_vive)" in app_source()
 
+@test
+def vive_names_areas_notes():
+    import care_vive as vv, tempfile as _tf, pathlib as _pl
+    assert vv.humanize('StartMenuRecommendedSectionToggle') == 'Start Menu Recommended Section Toggle'
+    assert vv.humanize('Feature_Servicing_Win11') == 'Feature Servicing Win 11'
+    assert vv.area('TaskbarEndTask') == 'Görev çubuğu' and vv.area('StartMenuX') == 'Başlat menüsü'
+    assert vv.area('RestartManager') == '' and vv.area('StartupBoost') == '' and vv.area('AiAction') == 'Copilot / AI'
+    q = vv.ai_question([('39145991', 'FileExplorerTabs')] * 50)
+    assert q.count('39145991 |') == vv.AI_LIMIT and 'uydurma' in q
+    got = vv.parse_ai_notes('39145991 | Sekmeler | önerim: güvenli\n- **42592269** : Görevi sonlandır\n11111111 | istenmedi\nmetin', ['39145991', '42592269'])
+    assert got == {'39145991': 'Sekmeler · önerim: güvenli', '42592269': 'Görevi sonlandır'}, got
+    d = _pl.Path(_tf.mkdtemp())
+    assert vv.load_notes(d) == {}
+    vv.save_notes(d, {'39145991': 'x', 'kötü': 'y'})
+    assert vv.load_notes(d) == {'39145991': 'x'}
+    (d / vv.NOTES_FILE).write_text('{bozuk', encoding='utf-8')
+    assert vv.load_notes(d) == {}
+
 
 print('PASS core: %d test (%s)' % (len(PASSED), ', '.join(PASSED)))

@@ -13,6 +13,7 @@
 - **Ada göre ara:** ViVeTool'un özellik adı sözlüğünde arama; çift tık ID'yi kutuya ekler.
 - **Aç / Kapat / Sıfırla:** bir ya da birden çok ID (virgülle), isteğe bağlı varyant. **Ayarlı özellikleri listele:** /query; "Yalnız elle değiştirilenler" süzgeci.
 - **Her değişiklikten önce otomatik yedek** (/export); **Yedekten geri yükle** birebir geri alır (/import /replace). **Tümünü sıfırla** (/fullreset), **LKG durumu**.
+- **4.6.2:** onay kutularıyla çoklu seçim; okunur ad ve alan sütunu; **AI ile açıkla** (AI Manager, Türkçe kısa açıklama + öneri, bilgisayarda saklanır).
 - Yedek ve değişiklik tek yönetici onayıyla (UAC) çalışır; yalnız System Care'in indirdiği ViVeTool.exe ve izin verilen komutlar kabul edilir. Değişiklikler yeniden başlatınca etkinleşir.
 
 ## 4.5.1'de ne değişti — Sürücü deposu, doğrulama ve sürücünün geri değişmesini önleme

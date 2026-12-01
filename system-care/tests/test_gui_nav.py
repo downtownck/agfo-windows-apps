@@ -775,10 +775,15 @@ app.tabs.select('Windows özellikleri'); pump(0.2)
 app._vv_refresh_state()
 check('vive.ready', app.vv_exe is not None and 'sözlükte 3' in app.vv_state.get(), app.vv_state.get())
 app.vv_q.set('taskbar'); app.vv_search()
-check('vive.search', list(app.vv_found.payload) == ['s0'] and app.vv_found.payload['s0']['id'] == '42592269')
-app.vv_found.tree.selection_set(('s0',)); app._vv_pick(app.vv_found)
-app.vv_ids.set(app.vv_ids.get() + ', 39145991')
-check('vive.pick', _vv.clean_ids(app.vv_ids.get()) == ['42592269', '39145991'])
+check('vive.search', list(app.vv_found.payload) == ['f42592269'] and app.vv_found.payload['f42592269']['id'] == '42592269'
+      and app.vv_found.tree.item('f42592269', 'text').strip().endswith('Taskbar End Task')
+      and app.vv_found.tree.set('f42592269', 'area') == 'Görev çubuğu')
+app.vv_found.tree.selection_set(('f42592269',)); app._vv_pick(app.vv_found)
+check('vive.pick_checks', app.vv_sel == {'42592269'} and '1 özellik seçili' in app.vv_selinfo.get())
+app.vv_q.set(''); app.vv_search()
+check('vive.empty_search_lists_all', len(app.vv_found.payload) == 3 and 'f42592269' in app.vv_found.checked)
+app.vv_found.set_checked('f39145991', True)
+check('vive.multi_select', app.vv_sel == {'42592269', '39145991'} and app._vv_selected_ids() == ['39145991', '42592269'])
 app._vv_set_configs(_vv.parse_query("""[41415841] (StartMenuRecommendedSectionToggle)
 Priority        : User (8)
 State           : Enabled (2)
@@ -793,7 +798,28 @@ _keep = app.vv_configs; app._vv_set_configs([c_ for c_ in _keep if c_['id'] != '
 check('vive.empty_filter_hint', 'süzgeci kaldırın' in app.vv_tree.tree.item('empty', 'values')[0] and app.vv_tree.payload == {'empty': None})
 app._vv_set_configs(_keep)
 app.vv_mine.set(False); app._vv_render()
-check('vive.all', len(app.vv_tree.payload) == 2)
+check('vive.all', len(app.vv_tree.payload) == 2 and app.vv_tree.tree.set('c41415841', 'name') == 'Start Menu Recommended Section Toggle')
+app.vv_tree.set_checked('c41415841', True)
+check('vive.sync_between_lists', '41415841' in app.vv_sel and 'f41415841' in app.vv_found.checked)
+app.vv_found.set_checked('f41415841', False)
+check('vive.sync_back', '41415841' not in app.vv_sel and 'c41415841' not in app.vv_tree.checked)
+# AI aciklama: sahte AI Manager; yalniz secili ID'ler sorulur, yanit onbellege ve sutuna yazilir
+_asked = []
+class _FakeAI:
+    def chat(self, msgs, doc='', max_tokens=0, actions=True, should_stop=None):
+        _asked.append(msgs[-1]['content'])
+        return {'text': '39145991 | Dosya Gezgininde sekmeler | önerim: güvenli\n42592269 | Görev çubuğunda Görevi sonlandır | önerim: güvenli\n11111111 | uydurma'}
+_cfg_ai, _cli_ai, _bg_ai = getattr(app, 'ai_cfg', {}), app._ai_client, app._ai_bg
+app.ai_cfg = {'url': 'https://ornek.invalid'}; app._ai_client = lambda cfg=None: _FakeAI(); app._ai_bg = lambda fn, done: done(True, fn())
+app.vv_notes = {}
+app.vv_explain()
+check('vive.ai_explain', len(_asked) == 1 and '39145991' in _asked[0] and '41415841' not in _asked[0]
+      and set(app.vv_notes) == {'39145991', '42592269'} and 'sekmeler' in app.vv_found.tree.set('f39145991', 'note')
+      and _vv.load_notes(m.core.APP_DATA_DIR).get('42592269', '').startswith('Görev'), (_asked, app.vv_notes))
+app.ai_cfg, app._ai_client, app._ai_bg = _cfg_ai, _cli_ai, _bg_ai
+app.vv_found.tree.selection_set(('f39145991',)); pump(0.1)
+check('vive.detail', 'sekmeler' in app.vv_detail.get() and 'File Explorer Tabs' in app.vv_detail.get(), app.vv_detail.get())
+shot('vive-secim')
 started4 = []
 real_start4 = app.start
 app.start = lambda jobs, quiet=False: started4.extend(jobs) or True
@@ -804,7 +830,7 @@ app.vv_set('enable')
 j4 = started4[-1] if started4 else None
 argv4 = json.loads(_b64x.b64decode(j4.cmd[j4.cmd.index('-ItemsB64') + 1])) if j4 else []
 check('vive.enable_backup_first', j4 is not None and 'vive-run' in j4.cmd and argv4[0][1] == '/export' and argv4[0][2].startswith('/filename:')
-      and argv4[1][1:] == ['/enable', '/id:42592269,39145991'] and argv4[1][0].endswith('ViVeTool.exe'), argv4)
+      and argv4[1][1:] == ['/enable', '/id:39145991,42592269'] and argv4[1][0].endswith('ViVeTool.exe'), argv4)
 app.vv_fullreset()
 argv5 = json.loads(_b64x.b64decode(started4[-1].cmd[started4[-1].cmd.index('-ItemsB64') + 1]))
 check('vive.fullreset', [a[1] for a in argv5] == ['/export', '/fullreset'])
@@ -813,6 +839,8 @@ n4 = len(started4); app.vv_set('enable')
 check('vive.bad_variant_blocked', len(started4) == n4)
 _svv.messagebox.showerror = _err4; app.vv_variant.set('')
 _svv.messagebox.askyesno = _ask4
+app.vv_clear_sel()
+check('vive.clear_sel', not app.vv_sel and not app.vv_found.checked and not app.vv_tree.checked)
 app.start = real_start4
 shot('vive')
 
