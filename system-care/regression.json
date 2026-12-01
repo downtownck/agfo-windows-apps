@@ -1,6 +1,6 @@
 {
  "project": "agfo-system-care",
- "version": "4.5.1",
+ "version": "4.6.0",
  "contract_version": 3,
  "public_surfaces": {
   "tabs": [
