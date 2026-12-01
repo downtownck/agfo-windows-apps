@@ -29,10 +29,11 @@ from sc_procs import ProcsPage  # noqa: E402
 from sc_ai import AiPage  # noqa: E402
 from sc_netopt import NetOptPage  # noqa: E402
 from sc_amd import AmdPage  # noqa: E402
+from sc_dstore import DriverStorePage  # noqa: E402
 from sc_common import CommonMixin  # noqa: E402
 
 
-class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, TweaksPage, PhantomPage, DriversPage, AppsPage, InstallPage, VpnPage, MaintPage, PadPage, HardwarePage, VendorPage, ProcsPage, AiPage, NetOptPage, AmdPage, CommonMixin, tk.Tk):
+class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, TweaksPage, PhantomPage, DriversPage, AppsPage, InstallPage, VpnPage, MaintPage, PadPage, HardwarePage, VendorPage, ProcsPage, AiPage, NetOptPage, AmdPage, DriverStorePage, CommonMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.admin = core.is_admin()
@@ -200,6 +201,7 @@ class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, Tweaks
         self.tabs.bind('<<NotebookTabChanged>>', self._procs_on_tab, add='+')
         self.tabs.bind('<<NotebookTabChanged>>', self._netopt_on_tab, add='+')
         self.tabs.bind('<<NotebookTabChanged>>', self._amd_on_tab, add='+')
+        self.tabs.bind('<<NotebookTabChanged>>', self._dstore_on_tab, add='+')
         self.theme_hooks.append(self.net.retheme)
         self._open_last_page()
 
@@ -228,7 +230,7 @@ class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, Tweaks
                 ('Ağ', [('İnternet hızı', self._tab_netspeed), ('DNS yönetimi', self._tab_dns), ('VPN', self._tab_vpn), ('Ağ tarayıcı', lambda f: self.net.build_scan(f)), ('Ağ testleri', lambda f: self.net.build_diag(f)),
                         ('SSH sunucularım', lambda f: self.net.build_ssh(f)), ('SSH oturumları', lambda f: self.net.build_sessions(f))]),
                 ('Donanım', [('Sistem özeti', self._tab_hwinfo), ('Aygıt yöneticisi', self._tab_devmgr), ('Disk sağlığı', self._tab_diskhealth),
-                             ('Sürücüler', self._tab_drivers), ('Üretici desteği', self._tab_oem), ('NVIDIA', self._tab_nvidia), ('AMD', self._tab_amd),
+                             ('Sürücüler', self._tab_drivers), ('Sürücü deposu', self._tab_dstore), ('Üretici desteği', self._tab_oem), ('NVIDIA', self._tab_nvidia), ('AMD', self._tab_amd),
                              ('Aygıt temizliği', self._tab_phantom), ('Kol / Gamepad', self._tab_pad)])]
 
     def _remember_page(self, _e=None):

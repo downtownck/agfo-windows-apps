@@ -21,7 +21,9 @@ LIVE_KERNEL = {
     '141': 'ekran kartı yanıt vermedi ve sıfırlandı (video motoru zaman aşımı)',
     '117': 'ekran sürücüsü yanıt vermedi ve kurtarıldı (TDR)',
     '1a1': 'ekran kartı askıda kaldı', '1a8': 'ekran kartı askıda kaldı (siyah ekran)', '193': 'ekran çekirdeği tanı dökümü',
+    '1b0': 'ekran sürücüsü hatası için çekirdek dökümü',
 }
+GPU_DUMP_FOLDERS = ('watchdog',)          # C:\Windows\LiveKernelReports\WATCHDOG\*.dmp : ekran surucusu zaman asimi dokumleri
 
 
 def amd_gpus(rec):
@@ -91,12 +93,56 @@ def analyze(rec, today=None):
                     '(sorunların sık nedeni). Kurulumdan sonra "Windows Update sürücü kurmasın" seçeneğini açabilirsiniz.'))
     if rec.get('mpo') == 5:
         out.append(('bilgi', 'MPO kapalı', 'Multiplane Overlay kapatılmış (titreme/siyah ekran düzeltmesi). Gerekmiyorsa İnce ayarlar > Geçmiş\'ten geri alınabilir.'))
+    import care_dstore as ds
+    stale = ds.stale_sets(rec.get('all_packages') or [], 'amd')
+    if stale:
+        cur = ', '.join(g.get('driver') or '' for g in gpus)
+        out.append(('dikkat', 'Kullanılmayan eski AMD paketleri', '; '.join('%s: %s' % (g['version'], ', '.join(g['infs'])) for g in stale) +
+                    '. Çalışan sürücü %s. Silinirse Windows bunları bir daha seçemez ("Eski AMD paketlerini sil").' % (cur or '?')))
+    kd = {d.get('name', '').lower(): d for d in rec.get('kernel_drivers') or []}
+    main = kd.get('amdwddmg') or kd.get('amdkmdag')
+    if gpus and main and main.get('state') != 'Running':
+        out.append(('sorun', 'AMD çekirdek sürücüsü çalışmıyor', '%s durumu: %s.' % (main.get('name'), main.get('state'))))
+    for name, advice in ds.updater_notes(rec.get('updaters')):
+        out.append(('bilgi', 'Sürücü değiştirebilecek güncelleyici: %s' % name, advice))
     maker = (rec.get('maker') or '')
     if re.search(r'(?i)^hp\b|hewlett', maker) and gpus:
         out.append(('bilgi', 'HP dizüstü', 'HP dizüstülerinde önce HP\'nin AMD sürücüsü önerilir (HP Support Assistant ya da HP Image Assistant; '
                     'HP destek sayfası). AMD\'nin genel sürücüsü bazı HP modellerinde "uyumlu değil" diyebilir ya da parlaklık/güç sorunları çıkarabilir.'))
     if not [o for o in out if o[0] in ('sorun', 'dikkat')]:
         out.insert(0, ('tamam', 'Belirgin sorun bulunmadı', 'Aygıt çalışıyor, son 14 günde sürücü çökmesi kaydı yok.'))
+    return out
+
+
+def _after(t, since):
+    return bool(t) and (not since or str(t) >= str(since))
+
+
+def verify(rec, since=None):
+    """Onarimdan sonra dogrulama: [(tamam_mi, baslik, ayrinti)]. since: 'YYYY-MM-DD HH:MM' (duzeltme ani); verilmezse son 14 gun."""
+    out = []
+    if not since:
+        import datetime
+        since = (datetime.datetime.now() - datetime.timedelta(days=14)).strftime('%Y-%m-%d %H:%M')
+    gpus = amd_gpus(rec)
+    if not gpus:
+        return [(False, 'AMD ekran kartı görünmüyor', 'Aygıt listede yok ya da sürücüsü tamamen kaldırılmış.')]
+    errs = [g for g in gpus if g.get('err')]
+    out.append((not errs, 'Hata kodu 0', ', '.join('%s: kod %d' % (g.get('name'), g['err']) for g in errs) or 'Aygıt hatasız çalışıyor.'))
+    basic = [g for g in gpus if is_basic_display(g)]
+    out.append((not basic, 'AMD sürücüsü yüklü', 'Microsoft Temel Görüntü Bağdaştırıcısı kullanılıyor.' if basic else
+                ', '.join('%s %s' % (g.get('name'), g.get('driver')) for g in gpus)))
+    kd = {d.get('name', '').lower(): d for d in rec.get('kernel_drivers') or []}
+    main = kd.get('amdwddmg') or kd.get('amdkmdag')
+    out.append((bool(main) and main.get('state') == 'Running', 'AMD sürücüsü çalışıyor (%s)' % (main.get('name') if main else 'amdwddmg'),
+                ('durum: %s' % main.get('state')) if main else 'çekirdek sürücü hizmeti bulunamadı'))
+    dumps = [d for d in rec.get('dumps') or [] if d.get('folder', '').lower() in GPU_DUMP_FOLDERS and _after(d.get('time'), since)]
+    out.append((not dumps, 'Yeni WATCHDOG dökümü yok', ', '.join('%s %s' % (d['time'], d['name']) for d in dumps[:4]) or 'Yok.'))
+    lk = [e for e in rec.get('lke_events') or [] if e.get('code') in LIVE_KERNEL and _after(e.get('time'), since)]
+    out.append((not lk, 'Yeni ekran kartı çekirdek olayı yok (141 / 117 / 1b0)',
+                ', '.join('%s kod %s' % (e['time'], e['code']) for e in lk[:4]) or 'Yok.'))
+    tdr = [e for e in rec.get('samples') or [] if e.get('id') == 4101 and _after(e.get('time'), since)]
+    out.append((not tdr, 'Yeni "sürücü yanıt vermedi" (4101) kaydı yok', ', '.join(e['time'] for e in tdr[:4]) or 'Yok.'))
     return out
 
 

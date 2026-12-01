@@ -81,6 +81,18 @@ check('ps.amd-diag', code == 0 and not bad and len(_ar) == 1 and isinstance(_ar[
 if _ar:
     check('amd.analyze_real', bool(_ca.analyze(_ar[0])), _ar[0])
 
+# 4.5.1: surucu deposu (gercek oemNN.inf dosyalari) ve genisletilmis AMD tanisi
+import care_dstore as _ds  # noqa: E402
+code, lines, bad = ps('driverstore-list')
+_dr = [json.loads(l[2:]) for l in lines if l.startswith('@@')]
+_pk = [r for r in _dr if r.get('type') == 'dstore']
+check('ps.driverstore-list', code == 0 and not bad and len(_pk) > 0 and all(isinstance(r.get('used_by'), list) for r in _pk)
+      and any(r['used_by'] for r in _pk) and all(r.get('provider') is not None for r in _pk), (code, bad, len(_pk), _pk[:2]))
+_an = _ds.analyze(_pk)
+check('dstore.analyze_real', len(_an) == len(_pk) and all('state' in d for d in _an))
+if _ar:
+    check('amd.diag_extended', all(k in _ar[0] for k in ('kernel_drivers', 'dumps', 'lke_events', 'all_packages', 'updaters')), list(_ar[0]))
+
 # 4.4: internet hizi taramasi ve DNS hiz testi (gercek PowerShell 5.1; yalniz okur)
 import care_netopt as _no  # noqa: E402
 import base64 as _b64n  # noqa: E402
@@ -249,7 +261,7 @@ def idle(timeout=300):
 pump(1.0); idle()
 for i in range(len(app.tabs.pages)):
     app.tabs.select(i); pump(0.05)
-check('gui.all_pages', len(app.tabs.pages) == 30, len(app.tabs.pages))
+check('gui.all_pages', len(app.tabs.pages) == 31, len(app.tabs.pages))
 idle()
 app.tabs.select('Genel bakış'); pump(0.3)
 if not app.ov_loaded:

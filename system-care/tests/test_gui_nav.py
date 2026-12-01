@@ -94,7 +94,7 @@ check('mode', (m.TB is not None) == (MODE == 'modern'), m.TB_STATE)
 titles = [p['title'] for p in app.tabs.pages]
 check('nav.pages', titles == ['Genel bakış', 'AI asistan', 'Motorlar', 'Temizlik', 'Bloatware', 'Dosya düzeni', 'İnce ayarlar', 'Çalışan uygulamalar', 'Servisler', 'Başlangıç', 'Bakım ve sağlık', 'Programlar',
                               'Uygulama güncellemeleri', 'Uygulama kur', 'İnternet hızı', 'DNS yönetimi', 'VPN', 'Ağ tarayıcı', 'Ağ testleri', 'SSH sunucularım', 'SSH oturumları',
-                              'Sistem özeti', 'Aygıt yöneticisi', 'Disk sağlığı', 'Sürücüler', 'Üretici desteği', 'NVIDIA', 'AMD', 'Aygıt temizliği', 'Kol / Gamepad'], titles)
+                              'Sistem özeti', 'Aygıt yöneticisi', 'Disk sağlığı', 'Sürücüler', 'Sürücü deposu', 'Üretici desteği', 'NVIDIA', 'AMD', 'Aygıt temizliği', 'Kol / Gamepad'], titles)
 check('nav.last_page', app.tabs.tab(app.tabs.current, 'text') == 'İnce ayarlar', app.tabs.current)
 seen = []
 app.tabs.bind('<<NotebookTabChanged>>', lambda _e: seen.append(app.tabs.current), add='+')
@@ -697,7 +697,7 @@ app._tw_run, app.start = real_tw, real_start2
 shot('dns')
 
 # ---- 4.5 AMD tanisi ve onarim (sahte tani kaydi; PowerShell yok)
-from amd_fixture import AMD_DIAG  # noqa: E402
+from amd_fixture import AMD_DIAG, AMD_FIXED  # noqa: E402
 app.tabs.select('AMD'); pump(0.2)
 app._amd_render(AMD_DIAG)
 T = app.amd_tree
@@ -726,6 +726,41 @@ app.settings['amd_backup'] = str(pathlib.Path(os.environ['LOCALAPPDATA']))
 app.amd_restore()
 check('amd.restore_job', 'amd-restore' in started3[-1].cmd and started3[-1].cmd[started3[-1].cmd.index('-BackupPath') + 1] == app.settings['amd_backup'])
 app.settings.pop('amd_backup', None)
+# 4.5.1: eski AMD paketlerini sil (once yedek, sonra zorlamasiz silme), dogrulama, duzeltme ani
+started3.clear()
+app._amd_render(AMD_FIXED)
+app.amd_delete_stale()
+ex = started3[-1] if started3 else None
+items = json.loads(_b64x.b64decode(ex.cmd[ex.cmd.index('-ItemsB64') + 1])) if ex else []
+check('amd.stale_export_first', ex is not None and 'driverstore-export' in ex.cmd and sorted(i['inf'] for i in items) == ['oem16.inf', 'oem31.inf', 'oem56.inf', 'oem61.inf'])
+ex.code = 0; ex.data = []
+ex.on_done(ex)
+check('amd.stale_delete_after_backup', 'driverstore-delete' in started3[-1].cmd)
+started3.clear()
+app._amd_render(AMD_DIAG)
+app.amd_delete_stale()
+check('amd.stale_blocked_when_broken', not started3)
+app.settings['amd_fixed_at'] = '2026-12-01 12:00'
+app.amd_verify_mode = True
+app._amd_render(AMD_FIXED)
+check('amd.verify_ok', app.amd_tree.exists('v') and 'Doğrulandı' in app.amd_state.get(), app.amd_state.get())
+app.settings.pop('amd_fixed_at', None)
+app.amd_mark_fixed()
+check('amd.mark_fixed', bool(app.settings.get('amd_fixed_at')) and 'sonrası' in app.amd_tree.item('v', 'text'))
+app.settings.pop('amd_fixed_at', None)
+# genel Surucu deposu sayfasi
+app.tabs.select('Sürücü deposu'); pump(0.2)
+app.ds_set([dict(r, type='dstore') for r in AMD_DIAG['all_packages']] + [{'type': 'dstore-updater', 'name': 'HP Support Assistant'}])
+check('ds.render', sorted(app.ds_tree.payload) == ['oem16.inf', 'oem31.inf', 'oem56.inf', 'oem61.inf'] and len(app.ds_tree.checked) == 4
+      and 'HP Support Assistant' in app.ds_state.get(), (sorted(app.ds_tree.payload), app.ds_state.get()))
+app.ds_filter.set('all'); app._ds_render()
+check('ds.all_inuse_locked', len(app.ds_tree.payload) == 7 and 'oem90.inf' not in app.ds_tree.checked)
+sys.modules['sc_dstore'].messagebox.askyesno = lambda *a, **k: True
+started3.clear()
+app.ds_delete()
+check('ds.delete_backup_first', started3 and 'driverstore-export' in started3[-1].cmd)
+sys.modules['sc_dstore'].messagebox.askyesno = _ask3
+app.ds_filter.set('cand')
 _sam.messagebox.askyesno = _ask3
 app.start, app._tw_run = real_start3, real_tw3
 shot('amd')

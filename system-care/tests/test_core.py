@@ -1600,7 +1600,7 @@ def netopt_analysis():
     assert "('İnternet hızı', self._tab_netspeed)" in src and "('DNS yönetimi', self._tab_dns)" in src
 
 
-from amd_fixture import AMD_DIAG  # noqa: E402
+from amd_fixture import AMD_DIAG, AMD_FIXED  # noqa: E402
 
 
 @test
@@ -1618,7 +1618,7 @@ def amd_diagnosis():
     assert 'HP dizüstü' in titles and 'Windows Update sürücüyü değiştirebilir' in titles and 'AMD yazılımı çöküyor' in titles
     assert 'Belirgin sorun bulunmadı' not in titles
     ok = dict(AMD_DIAG, gpus=[dict(AMD_DIAG['gpus'][0], err=0, date='2026-10-01')], devices=[], tdr=0, driver_events=0, live_kernel={}, app_crashes=0,
-              packages=AMD_DIAG['packages'][:1], maker='LENOVO')
+              packages=AMD_DIAG['packages'][:1], maker='LENOVO', all_packages=[], updaters=[])
     f2 = ca.analyze(ok, today=_dt.date(2026, 12, 1))
     assert f2[0][0] == 'tamam' and not [x for x in f2 if x[0] in ('sorun', 'dikkat')], f2
     basic = dict(ok, gpus=[dict(ok['gpus'][0], name='Microsoft Basic Display Adapter', inf='display.inf')])
@@ -1637,6 +1637,50 @@ def amd_diagnosis():
     it = tw.item_by_id()['tweak-wu-no-drivers']
     assert it['reg'][0]['name'] == 'ExcludeWUDriversInQualityUpdate' and it['reg'][0]['off'] is None and 'tweak-disable-mpo' in tw.item_by_id()
     assert "('AMD', self._tab_amd)" in app_source()
+
+
+@test
+def driverstore_and_amd_verify():
+    """4.5.1: surucu deposu analizi (yerine baskasi gecmis HP paketi + yardimci bilesenleri), AMD dogrulamasi, guncelleyici uyarilari."""
+    import care_dstore as ds
+    import care_amd as ca
+    a = {d['inf']: d for d in ds.analyze(AMD_DIAG['all_packages'])}
+    assert a['oem90.inf']['state'] == 'kullanımda' and not a['oem90.inf']['candidate']
+    assert a['oem91.inf']['state'] == 'aynı sürüm kullanımda' and a['oem92.inf']['state'] == 'aynı sürüm kullanımda'
+    for i in ('oem16.inf', 'oem31.inf', 'oem56.inf', 'oem61.inf'):
+        assert a[i]['candidate'] and a[i]['state'].startswith('eski sürüm (yerine 31.0.21924.61'), (i, a[i]['state'])
+    st = ds.stale_sets(AMD_DIAG['all_packages'], 'amd')
+    assert len(st) == 1 and st[0]['version'] == '31.0.21923.3003' and sorted(st[0]['infs']) == ['oem16.inf', 'oem31.inf', 'oem56.inf', 'oem61.inf']
+    assert ds.stale_sets(AMD_DIAG['all_packages'], 'intel') == []
+    # genel: ilgisiz saglayicinin kullanilmayan paketi aday degil; ayni sinifta yeni surum kullanimdaysa eski surum aday; yinelenen
+    gen = [{'inf': 'oem1.inf', 'provider': 'Intel Corporation', 'cls': 'Net', 'version': '23.10.0.8', 'used_by': ['Wi-Fi']},
+           {'inf': 'oem2.inf', 'provider': 'Intel', 'cls': 'Net', 'version': '22.250.1.2', 'used_by': []},
+           {'inf': 'oem3.inf', 'provider': 'Realtek', 'cls': 'MEDIA', 'version': '6.0.9', 'used_by': []},
+           {'inf': 'oem4.inf', 'provider': 'Logitech', 'cls': 'HIDClass', 'version': '1.0', 'catalog': 'l.cat', 'used_by': []},
+           {'inf': 'oem5.inf', 'provider': 'Logitech', 'cls': 'HIDClass', 'version': '1.0', 'catalog': 'l.cat', 'used_by': []},
+           {'inf': 'setupapi.inf', 'provider': 'x'}]
+    g = {d['inf']: d for d in ds.analyze(gen)}
+    assert set(g) == {'oem1.inf', 'oem2.inf', 'oem3.inf', 'oem4.inf', 'oem5.inf'}
+    assert g['oem2.inf']['candidate'] and not g['oem3.inf']['candidate'] and 'takılı değil' in g['oem3.inf']['state']
+    assert not g['oem4.inf']['candidate'] and g['oem5.inf']['candidate'] and 'oem4.inf' in g['oem5.inf']['state']
+    assert ds.provider_key('Advanced Micro Devices, Inc.') == ds.provider_key('ATI Technologies Inc.') == 'amd'
+    assert ds.updater_notes([{'name': 'HP Support Assistant'}, {'name': 'HPSupportAssistant'}, {'name': 'NVIDIA App'}])[0][1].startswith('HP Support')
+    assert len(ds.updater_notes([{'name': 'HP Support Assistant'}, {'name': 'HP Image Assistant'}])) == 1
+    # AMD tanisi: eski paket ve guncelleyici bulgulari
+    f = {t: (sv, d) for sv, t, d in ca.analyze(AMD_DIAG)}
+    assert 'oem16.inf' in f['Kullanılmayan eski AMD paketleri'][1] and 'Sürücü değiştirebilecek güncelleyici: HP Support Assistant' in f
+    # dogrulama: duzeltmeden once sorunlu, sonra (since) temiz
+    v0 = {t: ok for ok, t, _d in ca.verify(AMD_DIAG, since='2026-11-01 00:00')}
+    assert v0['Hata kodu 0'] is False and v0['Yeni WATCHDOG dökümü yok'] is False and v0['Yeni ekran kartı çekirdek olayı yok (141 / 117 / 1b0)'] is False
+    v1 = ca.verify(AMD_FIXED, since='2026-12-01 12:00')
+    assert all(ok for ok, _t, _d in v1), v1
+    assert ca.verify(dict(AMD_FIXED, kernel_drivers=[{'name': 'amdwddmg', 'state': 'Stopped'}]), '2026-12-01 12:00')[2][0] is False
+    assert ca.LIVE_KERNEL['1b0']
+    ps1 = (ROOT / 'care_tasks.ps1').read_text(encoding='utf-8')
+    dsd = ps1.split("\n 'driverstore-delete' {")[1].split("\n '")[0]
+    assert 'RequireAdmin' in dsd and 'pnputil.exe /delete-driver $inf 2>&1' in dsd and '$inf /force' not in dsd and '$inf /uninstall' not in dsd
+    assert "\n 'driverstore-list' {" in ps1 and "'driverstore-export'" in ps1.split(')][string]$Action')[0]
+    assert "('Sürücü deposu', self._tab_dstore)" in app_source()
 
 
 print('PASS core: %d test (%s)' % (len(PASSED), ', '.join(PASSED)))

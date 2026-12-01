@@ -11,7 +11,7 @@ SEV_ICON = {'sorun': '✖', 'dikkat': '!', 'bilgi': 'i', 'tamam': '✓'}
 
 class AmdPage:
     def _tab_amd(self, f):
-        self.amd_rec, self.amd_loaded = None, False
+        self.amd_rec, self.amd_loaded, self.amd_verify_mode = None, False, False
         head = tk.Frame(f, bg=PANEL); head.pack(fill='x', padx=16, pady=(12, 2))
         tk.Label(head, text='AMD ekran sürücüsü', fg=FG, bg=PANEL, font=('Segoe UI', 12, 'bold')).pack(side='left')
         self.amd_state = tk.StringVar(value='')
@@ -21,6 +21,8 @@ class AmdPage:
                    wraplength=int(900 * self.scale)).pack(fill='x', padx=16, pady=(2, 4))
         r0 = tk.Frame(f, bg=PANEL); r0.pack(fill='x', padx=16)
         self.btn(r0, 'Tanıla', self.amd_scan, 'go')
+        self.btn(r0, 'Doğrula', self.amd_verify, 'normal')
+        self.btn(r0, 'Düzeltildi olarak işaretle', self.amd_mark_fixed, 'ghost', action=False)
         self.btn(r0, 'AI ile yorumla', self.amd_ask_ai, 'ghost', action=False)
         r1 = tk.Frame(f, bg=PANEL); r1.pack(fill='x', padx=16, pady=(8, 0))
         tk.Label(r1, text='1 ·', fg=FG, bg=PANEL, font=('Segoe UI', 9, 'bold')).pack(side='left', padx=(0, 6))
@@ -28,6 +30,7 @@ class AmdPage:
         tk.Label(r1, text='2 ·', fg=FG, bg=PANEL, font=('Segoe UI', 9, 'bold')).pack(side='left', padx=(14, 6))
         self.btn(r1, 'Paketleri kaldır', self.amd_remove, 'ghost')
         self.btn(r1, 'DDU ile derin temizlik…', self.amd_ddu, 'danger')
+        self.btn(r1, 'Eski AMD paketlerini sil…', self.amd_delete_stale, 'ghost')
         r2 = tk.Frame(f, bg=PANEL); r2.pack(fill='x', padx=16, pady=(6, 0))
         tk.Label(r2, text='3 ·', fg=FG, bg=PANEL, font=('Segoe UI', 9, 'bold')).pack(side='left', padx=(0, 6))
         self.btn(r2, 'Yedekten kur', self.amd_restore, 'normal')
@@ -92,7 +95,23 @@ class AmdPage:
         finds = amd.analyze(rec)
         worst = 'sorun' if any(x[0] == 'sorun' for x in finds) else 'dikkat' if any(x[0] == 'dikkat' for x in finds) else 'tamam'
         self.amd_state.set({'sorun': 'Sorun var', 'dikkat': 'Dikkat', 'tamam': 'Sorun görünmüyor'}[worst] + ' · ' + amd.summary(rec))
-        t.insert('', 'end', iid='f', text='Bulgular', values=('',), open=True, tags=('sec',))
+        since = self.settings.get('amd_fixed_at')
+        if self.amd_verify_mode or since:
+            checks = amd.verify(rec, since)
+            good = all(c[0] for c in checks)
+            t.insert('', 'end', iid='v', text='Doğrulama' + (' (%s sonrası)' % since if since else ' (son 14 gün)'),
+                     values=('Tümü tamam' if good else 'Sorun var',), open=True, tags=('sec',))
+            for i, (ok, title, detail) in enumerate(checks):
+                t.insert('v', 'end', iid='v%d' % i, text='%s  %s' % ('✓' if ok else '✖', title), values=(detail,), tags=('ok',) if ok else ('bad',))
+            if self.amd_verify_mode:
+                self.amd_state.set(('Doğrulandı: sorun yok' if good else 'Doğrulama: sorun var') + ' · ' + amd.summary(rec))
+                self.amd_verify_mode = False
+                finds_open = False
+            else:
+                finds_open = True
+        else:
+            finds_open = True
+        t.insert('', 'end', iid='f', text='Bulgular', values=('',), open=finds_open, tags=('sec',))
         for i, (sev, title, detail) in enumerate(finds):
             t.insert('f', 'end', iid='f%d' % i, text='%s  %s' % (SEV_ICON[sev], title), values=(detail,), tags=(SEV_TAG[sev],) if SEV_TAG[sev] else ())
         t.insert('', 'end', iid='g', text='Ekran kartları', values=('',), open=True, tags=('sec',))
@@ -115,6 +134,51 @@ class AmdPage:
             t.insert('e', 'end', iid='e%d' % i, text='%s · %s %s' % (e.get('time'), e.get('source'), e.get('id')), values=(e.get('msg') or '',))
         bk = self.settings.get('amd_backup')
         t.insert('', 'end', iid='b', text='Son yedek', values=(bk or 'yok (önce adım 1)',), tags=('sec',))
+
+    def amd_verify(self):
+        """Onarimdan sonra: hata kodu 0, amdwddmg calisiyor, yeni WATCHDOG dokumu / 141-117-1b0 / 4101 yok."""
+        self.amd_verify_mode = True
+        self.amd_scan()
+
+    def amd_mark_fixed(self):
+        now = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
+        if not messagebox.askyesno('Düzeltildi olarak işaretle', 'Doğrulama bundan sonra yalnız %s sonrasındaki çökme ve dökümlere bakacak. '
+                                   'Önümüzdeki günlerde "Doğrula"ya basarak sorunun geri gelip gelmediğini görürsünüz.\n\nİşaretlensin mi?' % now):
+            return
+        self.settings['amd_fixed_at'] = now
+        core.save_settings(self.settings)
+        if self.amd_rec:
+            self._amd_render(self.amd_rec)
+
+    def amd_delete_stale(self):
+        if not self._amd_need():
+            return
+        import care_dstore as ds
+        stale = ds.stale_sets(self.amd_rec.get('all_packages') or [], 'amd')
+        if not stale:
+            messagebox.showinfo('Eski AMD paketleri', 'Silinecek eski AMD paketi yok: depodaki AMD paketlerinin hepsi çalışan sürücüyle aynı sürümde ya da '
+                                                      'kullanımda.'); return
+        cur = ', '.join('%s %s' % (g.get('name'), g.get('driver')) for g in amd.amd_gpus(self.amd_rec)) or '?'
+        bad = [g for g in amd.amd_gpus(self.amd_rec) if g.get('err') or amd.is_basic_display(g)]
+        if bad:
+            messagebox.showwarning('Eski AMD paketleri', 'Ekran kartı şu an hatalı ya da sürücüsüz görünüyor. Önce çalışan bir sürücü kurun ve '
+                                                         '"Doğrula" ile hata kodunun 0 olduğunu görün; sonra eski paketleri silin.'); return
+        lines = '\n'.join('• %s — %s (%s)' % (g['version'], ', '.join(g['infs']), ', '.join(g['classes'])) for g in stale)
+        if not messagebox.askyesno('Eski AMD paketlerini sil', 'Çalışan sürücü: %s\n\nŞu kullanılmayan paketler sürücü deposundan silinecek; Windows onları bir '
+                                   'daha seçemez:\n%s\n\nÖnce yedeklenir. Zorlama yapılmaz: bir paket hâlâ kullanımdaysa Windows silmeyi reddeder, çalışan '
+                                   'sürücüye dokunulmaz. Yönetici onayı (UAC) istenecek. Devam?' % (cur, lines)):
+            return
+        import care_procs as pr
+        items = pr.b64_items([{'inf': i} for g in stale for i in g['infs']])
+        dest = core.APP_DATA_DIR / 'driver-backup' / ('amd-eski-' + datetime.datetime.now().strftime('%Y%m%d-%H%M'))
+        self.write('Eski AMD paketleri yedekleniyor: %s\n' % dest)
+        def exported(j):
+            if j.code != 0:
+                self.write('Yedek alınamadı; silme yapılmadı.\n'); return
+            self.start([Job('Eski AMD paketlerini sil', cmd=ps_cmd('driverstore-delete', ItemsB64=items), cancel_ok=False,
+                            on_done=lambda j2: self.amd_scan(quiet=True))])
+        self.start([Job('Eski AMD paketlerini yedekle', cmd=ps_cmd('driverstore-export', ItemsB64=items, BackupPath=str(dest)), cancel_ok=False,
+                        on_done=exported)])
 
     def amd_ask_ai(self):
         if not self.amd_rec:

@@ -1,5 +1,5 @@
 param(
- [Parameter(Mandatory=$true)][ValidateSet('driver-scan','driver-install','devices','drivers-list','driver-backup','app-scan','app-update','temp-preview','temp-clean','component-analyze','component-clean','health-scan','health-repair','system-info','restore-point','recycle-paths','driver-analyze','appx-list','appx-remove','phantom-list','phantom-remove','controller-list','controller-reset','bt-restart','tweak-read','tweak-write','dns-list','dns-flush','explorer-restart','vpn-status','hw-inventory','disk-health','pnp-list','pnp-action','overview','sensors','oem-info','nvidia-info','nvidia-uninstall','nvidia-remove-packages','sig-check','lenovo-scan','lenovo-install','dell-scan','dell-install','proc-list','proc-kill','svc-list','svc-action','startup-list','startup-set','net-scan','nic-speed-set','dns-bench','amd-diag','amd-backup','amd-remove-packages','amd-restore','hpia-drivers')][string]$Action,
+ [Parameter(Mandatory=$true)][ValidateSet('driver-scan','driver-install','devices','drivers-list','driver-backup','app-scan','app-update','temp-preview','temp-clean','component-analyze','component-clean','health-scan','health-repair','system-info','restore-point','recycle-paths','driver-analyze','appx-list','appx-remove','phantom-list','phantom-remove','controller-list','controller-reset','bt-restart','tweak-read','tweak-write','dns-list','dns-flush','explorer-restart','vpn-status','hw-inventory','disk-health','pnp-list','pnp-action','overview','sensors','oem-info','nvidia-info','nvidia-uninstall','nvidia-remove-packages','sig-check','lenovo-scan','lenovo-install','dell-scan','dell-install','proc-list','proc-kill','svc-list','svc-action','startup-list','startup-set','net-scan','nic-speed-set','dns-bench','amd-diag','amd-backup','amd-remove-packages','amd-restore','hpia-drivers','driverstore-list','driverstore-delete','driverstore-export')][string]$Action,
  [string]$BackupPath = '',
  [string]$UpdateIds = '',
  [string]$Paths = '',
@@ -328,6 +328,40 @@ function AmdInfPackages {
   if($t -notmatch '(?i)Advanced Micro Devices|ATI Technologies|\bAMD\b|VEN_1002') { continue }
   $ver=''; if($t -match '(?im)^\s*DriverVer\s*=\s*([^\r\n;]+)') { $ver=$Matches[1].Trim() }
   $out+=[ordered]@{inf=$f.Name;driver_ver=$ver;size=[int64]$f.Length}
+ }
+ return $out
+}
+function InfInfo([System.IO.FileInfo]$f) {
+ # oemNN.inf [Version] bolumu: saglayici (%dize% [Strings]'ten cozulur), sinif, surum, tarih. Dile bagli pnputil ciktisi kullanilmaz.
+ try { $t=Get-Content -LiteralPath $f.FullName -Raw -ErrorAction Stop } catch { return $null }
+ $strings=@{}
+ $sm=[regex]::Match($t,'(?ims)^\s*\[Strings\]\s*$(.*?)(?=^\s*\[|\z)')
+ if($sm.Success) { foreach($l in ($sm.Groups[1].Value -split "`r?`n")) { if($l -match '^\s*([^=;\s]+)\s*=\s*"?([^";]*)"?') { if(-not $strings.ContainsKey($Matches[1].ToLower())) { $strings[$Matches[1].ToLower()]=$Matches[2].Trim() } } } }
+ function _v([string]$key) { if($t -match ('(?im)^\s*'+$key+'\s*=\s*([^\r\n;]+)')) { $v=$Matches[1].Trim().Trim('"'); if($v -match '^%(.+)%$' -and $strings.ContainsKey($Matches[1].ToLower())) { $v=$strings[$Matches[1].ToLower()] }; return $v }; return '' }
+ $dv=_v 'DriverVer'; $date=''; $ver=''
+ if($dv -match '^\s*([\d/]+)\s*,\s*([\d.]+)') { $date=$Matches[1]; $ver=$Matches[2] }
+ return [ordered]@{inf=$f.Name;provider=(_v 'Provider');cls=(_v 'Class');version=$ver;date=$date;catalog=(_v 'CatalogFile');size=[int64]$f.Length;
+  amd=[bool]($t -match '(?i)VEN_1002|Advanced Micro Devices|ATI Technologies');written=$f.LastWriteTime.ToString('yyyy-MM-dd')}
+}
+function InfInUse {
+ # oemNN.inf -> onu kullanan aygit adlari (birincil surucu; uzanti INF'leri burada gorunmez)
+ $m=@{}
+ foreach($d in (Cim Win32_PnPSignedDriver)) { $i=[string]$d.InfName; if($i -match '^oem\d+\.inf$') { $k=$i.ToLower(); if(-not $m.ContainsKey($k)) { $m[$k]=@() }; $m[$k]+=(Txt $d.DeviceName) } }
+ return $m
+}
+function DriverUpdaters {
+ # Suruculeri kendiliginden degistirebilen uretici/bilesen guncelleyicileri
+ $pat='^(HP Support Assistant|HP Image Assistant|Lenovo Vantage|Lenovo System Update|Dell SupportAssist|Dell Command \| Update|Dell Update|MyASUS|ARMOURY CRATE|Armoury Crate|AMD Software|NVIDIA App|NVIDIA GeForce Experience|Intel.*Driver.*Support Assistant|MSI Center|Acer Care Center)'
+ $out=@(); $seen=@{}
+ foreach($r in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall')) {
+  foreach($k in @(Get-ChildItem -LiteralPath $r -ErrorAction SilentlyContinue)) {
+   try { $p=Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction Stop } catch { continue }
+   $dn=[string]$p.DisplayName
+   if($dn -match $pat -and -not $seen.ContainsKey($dn)) { $seen[$dn]=1; $out+=[ordered]@{name=$dn;version=[string]$p.DisplayVersion;icon=([string]$p.DisplayIcon).Trim('"').Split(',')[0]} }
+  }
+ }
+ foreach($ax in @(Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(AD2F1837\.HPSupportAssistant|E046963F\.LenovoCompanion|E046963F\.LenovoSettingsforEnterprise|B9ECED6F\.MyASUS|DellInc\.DellSupportAssistforPCs)' })) {
+  $out+=[ordered]@{name=([string]$ax.Name -replace '^[^.]+\.','');version=[string]$ax.Version;icon='';appx=[string]$ax.PackageFamilyName}
  }
  return $out
 }
@@ -1366,7 +1400,28 @@ public static class AgfoTrust {
   try { $wu.search_order=[int](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching' -Name SearchOrderConfig -ErrorAction Stop).SearchOrderConfig } catch {}
   $mpo=$null; try { $mpo=[int](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' -Name OverlayTestMode -ErrorAction Stop).OverlayTestMode } catch {}
   $os=@(Cim Win32_OperatingSystem)[0]
+  # 4.5.1: cekirdek surucu hizmetleri, WATCHDOG/LiveKernel dokumleri, tum AMD paketleri (uzanti/bilesen dahil) ve kullanimda olanlar, guncelleyiciler
+  $kd=@()
+  foreach($sd in (Cim Win32_SystemDriver)) { if([string]$sd.Name -match '^(amdwddmg|amdkmdag|amdkmpfd|amdfendr|amdfendrmgr|atikmdag|amdacpbus|amdxe)$') { $kd+=[ordered]@{name=[string]$sd.Name;state=[string]$sd.State;start=[string]$sd.StartMode;display=(Txt $sd.DisplayName)} } }
+  $dumps=@()
+  $lkr=Join-Path $env:windir 'LiveKernelReports'
+  foreach($df in @(Get-ChildItem -LiteralPath $lkr -Recurse -Filter '*.dmp' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt (Get-Date).AddDays(-30) } | Sort-Object LastWriteTime -Descending | Select-Object -First 30)) {
+   $dumps+=[ordered]@{name=$df.Name;folder=$df.Directory.Name;time=$df.LastWriteTime.ToString('yyyy-MM-dd HH:mm');mb=[math]::Round($df.Length/1MB,1)}
+  }
+  $lkt=@()
+  foreach($e in (EventsSince @{LogName='Application';ProviderName='Windows Error Reporting';Id=1001;StartTime=(Get-Date).AddDays(-30)} 400)) {
+   $m=[string]$e.Message
+   if($m -match 'LiveKernelEvent' -and $m -match 'P1:\s*([0-9a-fA-F]+)') { $lkt+=[ordered]@{code=$Matches[1].ToLower();time=$e.TimeCreated.ToString('yyyy-MM-dd HH:mm')} }
+  }
+  $use=InfInUse
+  $allpk=@()
+  foreach($f in @(Get-ChildItem -LiteralPath (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -ErrorAction SilentlyContinue)) {
+   $ii=InfInfo $f
+   if($ii -and $ii.amd) { $ub=@(); if($use.ContainsKey($f.Name.ToLower())) { $ub=@($use[$f.Name.ToLower()]) }; $ii['used_by']=$ub; $allpk+=$ii }
+  }
+  $upd=DriverUpdaters
   EmitD ([ordered]@{type='amd-diag';maker=(Txt $cs.Manufacturer);model=(Txt $cs.Model);build=[int]$os.BuildNumber;gpus=$gpus;devices=$devs;packages=$pk;apps=$apps;services=$svcs;
+   kernel_drivers=$kd;dumps=$dumps;lke_events=$lkt;all_packages=$allpk;updaters=$upd;
    tdr=$tdr.Count;driver_events=$drv.Count;live_kernel=$lke;app_crashes=$crash;last_event=$last;samples=$samples;wu=$wu;mpo=$mpo;ddu=$ddu;hpia=$hpia})
   Write-Output ('Ekran kartlari: {0}' -f (($gpus | ForEach-Object { $_.name }) -join ', '))
   Write-Output ('AMD surucu paketleri (depoda): {0} | Son 14 gun: TDR {1}, surucu olayi {2}, LiveKernelEvent {3}, uygulama cokmesi {4}' -f $pk.Count,$tdr.Count,$drv.Count,(($lke.Keys | ForEach-Object { '{0}x{1}' -f $_,$lke[$_] }) -join ' '),$crash)
@@ -1432,5 +1487,51 @@ public static class AgfoTrust {
   $msg=switch($rc) { 0 {'tamam'} 256 {'uygulanacak oneri yok (suruculer guncel)'} 257 {'oneri yok'} 3010 {'tamam, yeniden baslatma gerekli'} 4096 {'bu model HP Image Assistant tarafindan desteklenmiyor (ev modelleri icin HP Support Assistant kullanin)'} default {'bkz. rapor klasoru'} }
   Write-Output ('HP Image Assistant cikis kodu: {0} — {1}. Rapor: {2}' -f $rc,$msg,(Join-Path $work 'rapor'))
   if(@(0,256,257,3010) -notcontains $rc) { exit $rc }
+ }
+ 'driverstore-list' {
+  # Windows surucu deposundaki ucuncu taraf paketleri (oemNN.inf): saglayici, sinif, surum, tarih ve kullanan aygitlar. Yalnizca okur.
+  $use=InfInUse
+  $n=0
+  foreach($f in @(Get-ChildItem -LiteralPath (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -ErrorAction SilentlyContinue | Sort-Object { [int]($_.BaseName -replace '\D','') })) {
+   $ii=InfInfo $f
+   if(-not $ii) { continue }
+   $ub=@(); if($use.ContainsKey($f.Name.ToLower())) { $ub=@($use[$f.Name.ToLower()]) }
+   $ii['type']='dstore'; $ii['used_by']=$ub
+   EmitD $ii; $n++
+  }
+  foreach($u in (DriverUpdaters)) { $u['type']='dstore-updater'; EmitD $u }
+  Write-Output ('Surucu deposu: {0} ucuncu taraf paket' -f $n)
+ }
+ 'driverstore-delete' {
+  # Secilen paketleri depodan siler. /force KULLANILMAZ: bir aygit paketi kullaniyorsa pnputil reddeder (calisan surucuye dokunulmaz).
+  RequireAdmin
+  $ok=0; $refused=0
+  foreach($x in (ItemsFromB64)) {
+   $inf=[string]$x.inf
+   if($inf -notmatch '^oem\d+\.inf$') { Write-Output ('Atlandi: '+$inf); continue }
+   $o=& pnputil.exe /delete-driver $inf 2>&1
+   $rc=$LASTEXITCODE
+   Write-Output ($o -join "`n")
+   if($rc -eq 0) { $ok++; EmitD ([ordered]@{type='dstore-deleted';inf=$inf}) } else { $refused++; EmitD ([ordered]@{type='dstore-refused';inf=$inf;code=$rc}) }
+  }
+  Write-Output ('Silinen: {0}, reddedilen (kullanimda ya da korumali): {1}' -f $ok,$refused)
+ }
+ 'driverstore-export' {
+  # Secilen paketleri klasore yedekler (pnputil /export-driver), silmeden once.
+  RequireAdmin
+  if(-not $BackupPath) { throw 'Yedek klasoru verilmedi.' }
+  New-Item -ItemType Directory -Path $BackupPath -Force | Out-Null
+  $fail=0
+  foreach($x in (ItemsFromB64)) {
+   $inf=[string]$x.inf
+   if($inf -notmatch '^oem\d+\.inf$') { continue }
+   $dst=Join-Path $BackupPath ($inf -replace '\.inf$','')
+   New-Item -ItemType Directory -Path $dst -Force | Out-Null
+   $o=& pnputil.exe /export-driver $inf $dst 2>&1
+   Write-Output ($o -join "`n")
+   if($LASTEXITCODE -ne 0) { $fail++ }
+  }
+  Write-Output ('Yedek: '+$BackupPath)
+  if($fail) { exit 1 }
  }
 }

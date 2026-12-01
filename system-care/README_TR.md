@@ -7,6 +7,11 @@
 
 İlk açılışta **Motorlar** sekmesindeki "Eksik motorları kur" düğmesine basın.
 
+## 4.5.1'de ne değişti — Sürücü deposu, doğrulama ve sürücünün geri değişmesini önleme
+- **Donanım › Sürücü deposu (yeni):** Windows'taki üçüncü taraf sürücü paketleri (oemNN.inf) sağlayıcı, sınıf, sürüm ve kullanan aygıtla listelenir. Yerine başka sürüm geçmiş eski paketler (yardımcı bileşenleri dahil) ve yinelenenler işaretlenir; seçilenler önce yedeklenip zorlamadan silinir (kullanımdaki paketi Windows reddeder). Sürücüleri kendiliğinden değiştirebilecek güncelleyiciler (HP Support Assistant, Lenovo Vantage, Dell SupportAssist, AMD Software, NVIDIA App…) uyarı olarak gösterilir.
+- **AMD › Doğrula:** hata kodu 0 mı, AMD sürücüsü (amdwddmg) çalışıyor mu, yeni WATCHDOG dökümü, LiveKernelEvent 141/117/1b0 ya da 4101 kaydı var mı. **Düzeltildi olarak işaretle** sonraki doğrulamaların yalnız o andan sonrasına bakmasını sağlar.
+- **AMD › Eski AMD paketlerini sil:** çalışan sürücüden farklı sürümdeki kullanılmayan AMD/HP paketlerini (ekran sürücüsü ve yardımcı bileşenleri) yedekleyip siler; kart hatalıyken çalışmaz.
+
 ## 4.5'te ne değişti — AMD ekran sürücüsü tanısı ve onarımı
 **Donanım › AMD:**
 - **Tanıla:** aygıt durumu ve hata kodu (ör. 43), Microsoft Temel Görüntü Bağdaştırıcısı'na düşme, sürücü sürümü/tarihi, depodaki eski AMD paketleri, AMD yazılımları ve servisleri, son 14 günün sürücü çökmeleri (olay 4101, LiveKernelEvent 141/117), AMD yazılım çökmeleri, Windows Update sürücü ayarı, MPO durumu. HP dizüstülerinde HP sürücüsü önerilir. "AI ile yorumla" sonuçları AI asistana götürür.

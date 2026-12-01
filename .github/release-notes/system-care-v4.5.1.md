@@ -1,0 +1,7 @@
+## AGFO System Care 4.5.1 — Sürücü deposu, doğrulama ve sürücünün geri değişmesini önleme
+
+- **Donanım › Sürücü deposu (yeni):** Windows'taki üçüncü taraf sürücü paketleri (oemNN.inf) sağlayıcı, sınıf, sürüm ve kullanan aygıtla listelenir. Yerine başka sürüm geçmiş eski paketler (ekran sürücüsü ve yardımcı bileşenleri birlikte) ve yinelenenler işaretlenir; seçilenler önce yedeklenip **zorlamadan** silinir — kullanımdaki paketi Windows reddeder, çalışan sürücüye dokunulmaz. Silinen paketi Windows bir daha seçemez.
+- Sürücüleri kendiliğinden değiştirebilecek güncelleyiciler (HP Support Assistant / Image Assistant, Lenovo Vantage, Dell SupportAssist, MyASUS, AMD Software, NVIDIA App, Intel DSA) uyarı olarak gösterilir: otomatik sürücü güncellemesini kapatın.
+- **AMD › Doğrula:** hata kodu 0 mı, AMD sürücüsü (amdwddmg) çalışıyor mu, yeni WATCHDOG dökümü, LiveKernelEvent 141 / 117 / 1b0 ya da 4101 kaydı var mı. **Düzeltildi olarak işaretle:** sonraki doğrulamalar yalnız o andan sonrasına bakar — önümüzdeki günlerde sorunun geri gelip gelmediğini görürsünüz.
+- **AMD › Eski AMD paketlerini sil:** çalışan sürücüden farklı sürümdeki kullanılmayan AMD/HP paketlerini yedekleyip siler (ör. HP paketi 31.0.21923.3003: oem16 + yardımcı bileşenler). Kart hatalıyken çalışmaz.
+- AMD tanısına eklendi: çekirdek sürücü durumu, LiveKernelReports dökümleri, tüm AMD paketleri ve hangisinin kullanımda olduğu, sürücü değiştirebilecek güncelleyiciler.
