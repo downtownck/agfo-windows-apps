@@ -1540,9 +1540,12 @@ public static class AgfoTrust {
   RequireAdmin
   $root=[IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'AGFO\SystemCare\tools\vivetool'))
   $n=0
-  foreach($argv in (ItemsFromB64)) {
+  if(-not $ItemsB64) { throw 'Komut yok.' }
+  # ItemsFromB64 ic dizileri duzlestirir (+=); komut listesi burada dogrudan cozulur.
+  $vvList=ConvertFrom-Json ([Text.UTF8Encoding]::new($false).GetString([Convert]::FromBase64String($ItemsB64)))
+  foreach($argv in @($vvList)) {
    $a=@($argv | ForEach-Object { [string]$_ })
-   if($a.Count -lt 2) { continue }
+   if($a.Count -lt 2) { throw 'Gecersiz komut satiri.' }
    $exe=[IO.Path]::GetFullPath($a[0])
    if(-not $exe.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($exe) -ne 'ViVeTool.exe') { throw ('Izin verilmeyen program: '+$a[0]) }
    if($a[1] -notmatch '^/(enable|disable|reset|fullreset|export|import|query|lkgstatus|fixlkg|changestamp)$') { throw ('Izin verilmeyen komut: '+$a[1]) }

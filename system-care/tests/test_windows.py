@@ -256,7 +256,7 @@ finally:
 
 # ---- Uctan uca arayuz: gercek PowerShell ile Genel bakis, Sistem ozeti, Aygit yoneticisi, Disk sagligi
 setdir = TMP / 'lad' / 'AGFO' / 'SystemCare'
-setdir.mkdir(parents=True)
+setdir.mkdir(parents=True, exist_ok=True)
 (setdir / 'settings.json').write_text(json.dumps({'auto_update_check': False, 'modern_ui': False, 'last_page': 'Motorlar'}), encoding='utf-8')
 import importlib.machinery, importlib.util  # noqa: E402
 loader = importlib.machinery.SourceFileLoader('care_app', str(ROOT / 'app.pyw'))
