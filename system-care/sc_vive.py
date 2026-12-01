@@ -48,7 +48,7 @@ class VivePage:
         right = tk.Frame(body, bg=PANEL); right.pack(side='left', fill='both', expand=True)
         rr = tk.Frame(right, bg=PANEL); rr.pack(fill='x')
         tk.Label(rr, text='Ayarlı özellikler', fg=FG, bg=PANEL, font=('Segoe UI', 9, 'bold')).pack(side='left')
-        self.vv_mine = tk.BooleanVar(value=True)
+        self.vv_mine = tk.BooleanVar(value=False)
         ttk.Checkbutton(rr, text='Yalnız elle değiştirilenler', variable=self.vv_mine, command=self._vv_render).pack(side='left', padx=8)
         self.vv_tree = CheckTree(right, [('name', 'Ad', 230, 'w'), ('state', 'Durum', 80, 'w'), ('prio', 'Öncelik', 80, 'w')],
                                  first=('ID', int(90 * self.scale)), height=10)
@@ -70,6 +70,8 @@ class VivePage:
         self.vv_exe = vive.find_exe(core.APP_DATA_DIR)
         if self.vv_exe and not self.vv_dict:
             self.vv_dict = vive.load_dictionary(self.vv_exe.parent / vive.DICT)
+            if self.vv_dict and hasattr(self, 'vv_found'):
+                self.vv_search()
         bk = self.settings.get('vive_backup')
         self.vv_state.set(('ViVeTool %s hazır · sözlükte %d özellik' % (vive.VERSION, len(self.vv_dict)) if self.vv_exe else 'ViVeTool indirilmedi')
                           + (' · son yedek %s' % pathlib.Path(bk).stem if bk else ''))
@@ -114,14 +116,25 @@ class VivePage:
         if not self._vv_need():
             return
 
+        def admin_done(j):
+            c = vive.parse_query(j.lines)
+            if not c:
+                self._vv_dump(j)
+            self._vv_set_configs(c)
+
         def done(job):
             cfgs = vive.parse_query(job.lines)
-            if not cfgs and job.code not in (0, None):
-                if messagebox.askyesno('ViVeTool', 'Sorgu yönetici izni olmadan okunamadı. Yönetici olarak (UAC) yeniden denensin mi?'):
-                    self._vv_run(['query'], 'ViVeTool sorgu (yönetici)', backup=False, on_done=lambda j: self._vv_set_configs(vive.parse_query(j.lines)))
-                return
+            if not cfgs:
+                self._vv_dump(job)
+                if messagebox.askyesno('ViVeTool', 'Sorgu sonuç döndürmedi (çıkış kodu %s). Yönetici olarak (UAC) yeniden denensin mi?' % job.code):
+                    self._vv_run(['query'], 'ViVeTool sorgu (yönetici)', backup=False, on_done=admin_done)
+                    return
             self._vv_set_configs(cfgs)
         self.start([Job('ViVeTool: ayarlı özellikler', cmd=vive.cmd(self.vv_exe, 'query'), on_done=done, show_output=False)])
+
+    def _vv_dump(self, job):
+        out = [str(l) for l in (job.lines or []) if str(l).strip()]
+        self.write('ViVeTool sorgu çıktısı (kod %s, %d satır):\n%s\n' % (job.code, len(out), '\n'.join('  ' + l for l in out[:15]) or '  (boş)'))
 
     def _vv_set_configs(self, cfgs):
         self.vv_configs = cfgs
@@ -131,8 +144,13 @@ class VivePage:
         t = self.vv_tree
         t.clear()
         rows = [c for c in self.vv_configs if not self.vv_mine.get() or vive.is_user_override(c)]
+        names = {fid: n for n, fid in self.vv_dict}
+        if not rows:
+            msg = ('Elle değiştirilmiş özellik yok · %d Windows yapılandırması var: süzgeci kaldırın' % len(self.vv_configs)) if self.vv_configs \
+                else 'Liste boş · ayrıntı işlem günlüğünde'
+            t.add('empty', '—', values=(msg, '', ''), checkable=False)
         for c in rows:
-            t.add('c' + c['id'], c['id'], values=(c.get('name') or '', vive.state_tr(c.get('state')), c.get('priority') or ''), payload=c,
+            t.add('c' + c['id'], c['id'], values=(c.get('name') or names.get(c['id'], ''), vive.state_tr(c.get('state')), c.get('priority') or ''), payload=c,
                   tags=('st_ok',) if c.get('state', '').lower() == 'enabled' else (), checkable=False)
         n_user = sum(1 for c in self.vv_configs if vive.is_user_override(c))
         self._vv_refresh_state()

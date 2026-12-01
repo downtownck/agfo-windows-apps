@@ -151,7 +151,7 @@ def load_dictionary(path):
 def search(dictionary, query, limit=300):
     q = (query or '').strip().lower()
     if not q:
-        return []
+        return sorted(dictionary, key=lambda x: x[0].lower())[:limit]   # bos arama: ilk sayfa (alfabetik)
     terms = q.split()
     out = []
     for name, fid in dictionary:

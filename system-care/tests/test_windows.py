@@ -99,6 +99,9 @@ try:
     code, lines, bad = ps('vive-run', ItemsB64=_items)
     _cf = [c_ for c_ in _vv.parse_query(lines) if c_['id'] == '12345678']
     check('vive.enable_roundtrip', code == 0 and _bk.is_file() and _cf and _cf[0]['state'] == 'Enabled', (code, lines[-12:]))
+    _r2 = subprocess.run(_vv.cmd(_vexe, 'query'), capture_output=True, text=True, timeout=120)
+    _all = _vv.parse_query(_r2.stdout.splitlines())
+    check('vive.direct_query_parses', any(c_['id'] == '12345678' for c_ in _all), (_r2.returncode, len(_all), _r2.stdout[:600], _r2.stderr[-300:]))
     _items = base64.b64encode(json.dumps([[str(x) for x in _vv.cmd(_vexe, 'reset', '12345678')]]).encode()).decode()
     code, lines, bad = ps('vive-run', ItemsB64=_items)
     check('vive.reset', code == 0, lines[-6:])

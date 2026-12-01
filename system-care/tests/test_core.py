@@ -1725,7 +1725,7 @@ def vive_tool():
         pf.write_text('Servicing_SearchIconOnTabSwitch_56246293,56246293\nStartMenuRecommendedSectionToggle,41415841\nbozuk satir\nFileExplorerTabs,39145991\n', encoding='utf-8')
         dic = vv.load_dictionary(pf)
         assert len(dic) == 3 and vv.search(dic, 'start menu') == vv.search(dic, 'startmenu') == [('StartMenuRecommendedSectionToggle', '41415841')]
-        assert vv.search(dic, '39145991') == [('FileExplorerTabs', '39145991')] and vv.search(dic, '') == []
+        assert vv.search(dic, '39145991') == [('FileExplorerTabs', '39145991')] and len(vv.search(dic, '')) == 3 and vv.search(dic, '', limit=1)[0][0] < 'S'
         # kurulum: SHA-256 dogrulanir, zip guvenli acilir
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, 'w') as z:
