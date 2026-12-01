@@ -92,7 +92,7 @@ pump(1.0)
 idle()
 check('mode', (m.TB is not None) == (MODE == 'modern'), m.TB_STATE)
 titles = [p['title'] for p in app.tabs.pages]
-check('nav.pages', titles == ['Genel bakış', 'AI asistan', 'Motorlar', 'Temizlik', 'Bloatware', 'Dosya düzeni', 'İnce ayarlar', 'Çalışan uygulamalar', 'Servisler', 'Başlangıç', 'Bakım ve sağlık', 'Programlar',
+check('nav.pages', titles == ['Genel bakış', 'AI asistan', 'Motorlar', 'Temizlik', 'Bloatware', 'Dosya düzeni', 'İnce ayarlar', 'Windows özellikleri', 'Çalışan uygulamalar', 'Servisler', 'Başlangıç', 'Bakım ve sağlık', 'Programlar',
                               'Uygulama güncellemeleri', 'Uygulama kur', 'İnternet hızı', 'DNS yönetimi', 'VPN', 'Ağ tarayıcı', 'Ağ testleri', 'SSH sunucularım', 'SSH oturumları',
                               'Sistem özeti', 'Aygıt yöneticisi', 'Disk sağlığı', 'Sürücüler', 'Sürücü deposu', 'Üretici desteği', 'NVIDIA', 'AMD', 'Aygıt temizliği', 'Kol / Gamepad'], titles)
 check('nav.last_page', app.tabs.tab(app.tabs.current, 'text') == 'İnce ayarlar', app.tabs.current)
@@ -764,6 +764,53 @@ app.ds_filter.set('cand')
 _sam.messagebox.askyesno = _ask3
 app.start, app._tw_run = real_start3, real_tw3
 shot('amd')
+
+# ---- 4.6 Windows ozellikleri (ViVeTool) — sahte arac klasoru; PowerShell / UAC yok
+import care_vive as _vv
+_vd = _vv.tool_dir(m.core.APP_DATA_DIR); _vd.mkdir(parents=True, exist_ok=True)
+(_vd / 'ViVeTool.exe').write_bytes(b'MZ')
+(_vd / 'FeatureDictionary.pfs').write_text('StartMenuRecommendedSectionToggle,41415841\nFileExplorerTabs,39145991\nTaskbarEndTask,42592269\n', encoding='utf-8')
+app.vv_dict = []
+app.tabs.select('Windows özellikleri'); pump(0.2)
+app._vv_refresh_state()
+check('vive.ready', app.vv_exe is not None and 'sözlükte 3' in app.vv_state.get(), app.vv_state.get())
+app.vv_q.set('taskbar'); app.vv_search()
+check('vive.search', list(app.vv_found.payload) == ['s0'] and app.vv_found.payload['s0']['id'] == '42592269')
+app.vv_found.tree.selection_set(('s0',)); app._vv_pick(app.vv_found)
+app.vv_ids.set(app.vv_ids.get() + ', 39145991')
+check('vive.pick', _vv.clean_ids(app.vv_ids.get()) == ['42592269', '39145991'])
+app._vv_set_configs(_vv.parse_query("""[41415841] (StartMenuRecommendedSectionToggle)
+Priority        : User (8)
+State           : Enabled (2)
+Type            : Override (0)
+[39809531]
+Priority        : Service (4)
+State           : Disabled (1)
+Type            : Experiment (1)""".splitlines()))
+check('vive.mine_filter', list(app.vv_tree.payload) == ['c41415841'])
+app.vv_mine.set(False); app._vv_render()
+check('vive.all', len(app.vv_tree.payload) == 2)
+started4 = []
+real_start4 = app.start
+app.start = lambda jobs, quiet=False: started4.extend(jobs) or True
+_svv = sys.modules['sc_vive']
+_ask4 = _svv.messagebox.askyesno
+_svv.messagebox.askyesno = lambda *a, **k: True
+app.vv_set('enable')
+j4 = started4[-1] if started4 else None
+argv4 = json.loads(_b64x.b64decode(j4.cmd[j4.cmd.index('-ItemsB64') + 1])) if j4 else []
+check('vive.enable_backup_first', j4 is not None and 'vive-run' in j4.cmd and argv4[0][1] == '/export' and argv4[0][2].startswith('/filename:')
+      and argv4[1][1:] == ['/enable', '/id:42592269,39145991'] and argv4[1][0].endswith('ViVeTool.exe'), argv4)
+app.vv_fullreset()
+argv5 = json.loads(_b64x.b64decode(started4[-1].cmd[started4[-1].cmd.index('-ItemsB64') + 1]))
+check('vive.fullreset', [a[1] for a in argv5] == ['/export', '/fullreset'])
+app.vv_variant.set('99'); _err4 = _svv.messagebox.showerror; _svv.messagebox.showerror = lambda *a, **k: None
+n4 = len(started4); app.vv_set('enable')
+check('vive.bad_variant_blocked', len(started4) == n4)
+_svv.messagebox.showerror = _err4; app.vv_variant.set('')
+_svv.messagebox.askyesno = _ask4
+app.start = real_start4
+shot('vive')
 
 check('busy_free', not app.busy)
 app.destroy()

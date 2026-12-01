@@ -1,6 +1,9 @@
 """Gercek Windows testi (GitHub Actions windows-latest): care_tasks.ps1 salt okunur eylemleri ve uctan uca arayuz.
 Hicbir eylem sistemi degistirmez (yalnizca okuma). Kullanim: python -I tests/test_windows.py <system-care klasoru>"""
-import json, os, pathlib, subprocess, sys, tempfile, time
+import base64
+import json
+import pathlib
+import subprocess, os, pathlib, subprocess, sys, tempfile, time
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 
@@ -80,6 +83,30 @@ _ar = [json.loads(l[2:]) for l in lines if l.startswith('@@') and '"amd-diag"' i
 check('ps.amd-diag', code == 0 and not bad and len(_ar) == 1 and isinstance(_ar[0].get('gpus'), list) and 'tdr' in _ar[0], (code, bad, lines[-6:]))
 if _ar:
     check('amd.analyze_real', bool(_ca.analyze(_ar[0])), _ar[0])
+
+# 4.6: ViVeTool — gercek indirme (sabit SHA-256), sorgu, yedek + ac + sorgula + sifirla (CI sanal makinesi; zararsiz deneme ID'si)
+import care_vive as _vv  # noqa: E402
+import care_core as core  # noqa: E402
+try:
+    _vexe = _vv.install(core.APP_DATA_DIR, core)
+    check('vive.install', pathlib.Path(_vexe).is_file() and (pathlib.Path(_vexe).parent / _vv.DICT).is_file(), _vexe)
+    _r = subprocess.run(_vv.cmd(_vexe, 'query'), capture_output=True, text=True, timeout=120)
+    check('vive.query_runs', _r.returncode == 0, (_r.returncode, _r.stdout[-400:], _r.stderr[-300:]))
+    _bk = core.APP_DATA_DIR / 'vivetool-backups' / 'ci.bin'
+    _bk.parent.mkdir(parents=True, exist_ok=True)
+    _argv = [_vv.cmd(_vexe, 'export', filename=_bk), _vv.cmd(_vexe, 'enable', '12345678'), _vv.cmd(_vexe, 'query', ['12345678'])]
+    _items = base64.b64encode(json.dumps([[str(x) for x in a] for a in _argv]).encode()).decode()
+    code, lines, bad = ps('vive-run', ItemsB64=_items)
+    _cf = [c_ for c_ in _vv.parse_query(lines) if c_['id'] == '12345678']
+    check('vive.enable_roundtrip', code == 0 and _bk.is_file() and _cf and _cf[0]['state'] == 'Enabled', (code, lines[-12:]))
+    _items = base64.b64encode(json.dumps([[str(x) for x in _vv.cmd(_vexe, 'reset', '12345678')]]).encode()).decode()
+    code, lines, bad = ps('vive-run', ItemsB64=_items)
+    check('vive.reset', code == 0, lines[-6:])
+    _evil = base64.b64encode(json.dumps([['C:\\Windows\\System32\\cmd.exe', '/enable', '/id:1']]).encode()).decode()
+    code, lines, bad = ps('vive-run', ItemsB64=_evil)
+    check('vive.rejects_other_exe', code != 0 and any('Izin verilmeyen' in l for l in lines), lines[-4:])
+except Exception as _e:  # noqa: BLE001
+    check('vive.install', False, repr(_e))
 
 # 4.5.1: surucu deposu (gercek oemNN.inf dosyalari) ve genisletilmis AMD tanisi
 import care_dstore as _ds  # noqa: E402
@@ -261,7 +288,7 @@ def idle(timeout=300):
 pump(1.0); idle()
 for i in range(len(app.tabs.pages)):
     app.tabs.select(i); pump(0.05)
-check('gui.all_pages', len(app.tabs.pages) == 31, len(app.tabs.pages))
+check('gui.all_pages', len(app.tabs.pages) == 32, len(app.tabs.pages))
 idle()
 app.tabs.select('Genel bakış'); pump(0.3)
 if not app.ov_loaded:

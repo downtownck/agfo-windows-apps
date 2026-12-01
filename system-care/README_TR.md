@@ -7,6 +7,14 @@
 
 İlk açılışta **Motorlar** sekmesindeki "Eksik motorları kur" düğmesine basın.
 
+## 4.6'da ne değişti — Windows özellikleri (ViVeTool)
+**Sistem › Windows özellikleri:** açık kaynak ViVeTool (thebookisclosed/ViVe, GPL-3.0) ile Windows'un kademeli açtığı ya da gizli tuttuğu özellikleri kimlik numarasıyla (ID) yönetir.
+- **ViVeTool'u indir:** resmi GitHub sürümü (v0.3.4) indirilir, SHA-256 ile doğrulanır; işlemciye göre Intel/AMD ya da ARM64 paketi seçilir. Program System Care paketinde dağıtılmaz.
+- **Ada göre ara:** ViVeTool'un özellik adı sözlüğünde arama; çift tık ID'yi kutuya ekler.
+- **Aç / Kapat / Sıfırla:** bir ya da birden çok ID (virgülle), isteğe bağlı varyant. **Ayarlı özellikleri listele:** /query; "Yalnız elle değiştirilenler" süzgeci.
+- **Her değişiklikten önce otomatik yedek** (/export); **Yedekten geri yükle** birebir geri alır (/import /replace). **Tümünü sıfırla** (/fullreset), **LKG durumu**.
+- Yedek ve değişiklik tek yönetici onayıyla (UAC) çalışır; yalnız System Care'in indirdiği ViVeTool.exe ve izin verilen komutlar kabul edilir. Değişiklikler yeniden başlatınca etkinleşir.
+
 ## 4.5.1'de ne değişti — Sürücü deposu, doğrulama ve sürücünün geri değişmesini önleme
 - **Donanım › Sürücü deposu (yeni):** Windows'taki üçüncü taraf sürücü paketleri (oemNN.inf) sağlayıcı, sınıf, sürüm ve kullanan aygıtla listelenir. Yerine başka sürüm geçmiş eski paketler (yardımcı bileşenleri dahil) ve yinelenenler işaretlenir; seçilenler önce yedeklenip zorlamadan silinir (kullanımdaki paketi Windows reddeder). Sürücüleri kendiliğinden değiştirebilecek güncelleyiciler (HP Support Assistant, Lenovo Vantage, Dell SupportAssist, AMD Software, NVIDIA App…) uyarı olarak gösterilir.
 - **AMD › Doğrula:** hata kodu 0 mı, AMD sürücüsü (amdwddmg) çalışıyor mu, yeni WATCHDOG dökümü, LiveKernelEvent 141/117/1b0 ya da 4101 kaydı var mı. **Düzeltildi olarak işaretle** sonraki doğrulamaların yalnız o andan sonrasına bakmasını sağlar.

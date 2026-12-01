@@ -1,5 +1,5 @@
 param(
- [Parameter(Mandatory=$true)][ValidateSet('driver-scan','driver-install','devices','drivers-list','driver-backup','app-scan','app-update','temp-preview','temp-clean','component-analyze','component-clean','health-scan','health-repair','system-info','restore-point','recycle-paths','driver-analyze','appx-list','appx-remove','phantom-list','phantom-remove','controller-list','controller-reset','bt-restart','tweak-read','tweak-write','dns-list','dns-flush','explorer-restart','vpn-status','hw-inventory','disk-health','pnp-list','pnp-action','overview','sensors','oem-info','nvidia-info','nvidia-uninstall','nvidia-remove-packages','sig-check','lenovo-scan','lenovo-install','dell-scan','dell-install','proc-list','proc-kill','svc-list','svc-action','startup-list','startup-set','net-scan','nic-speed-set','dns-bench','amd-diag','amd-backup','amd-remove-packages','amd-restore','hpia-drivers','driverstore-list','driverstore-delete','driverstore-export')][string]$Action,
+ [Parameter(Mandatory=$true)][ValidateSet('driver-scan','driver-install','devices','drivers-list','driver-backup','app-scan','app-update','temp-preview','temp-clean','component-analyze','component-clean','health-scan','health-repair','system-info','restore-point','recycle-paths','driver-analyze','appx-list','appx-remove','phantom-list','phantom-remove','controller-list','controller-reset','bt-restart','tweak-read','tweak-write','dns-list','dns-flush','explorer-restart','vpn-status','hw-inventory','disk-health','pnp-list','pnp-action','overview','sensors','oem-info','nvidia-info','nvidia-uninstall','nvidia-remove-packages','sig-check','lenovo-scan','lenovo-install','dell-scan','dell-install','proc-list','proc-kill','svc-list','svc-action','startup-list','startup-set','net-scan','nic-speed-set','dns-bench','amd-diag','amd-backup','amd-remove-packages','amd-restore','hpia-drivers','driverstore-list','driverstore-delete','driverstore-export','vive-run')][string]$Action,
  [string]$BackupPath = '',
  [string]$UpdateIds = '',
  [string]$Paths = '',
@@ -1533,5 +1533,27 @@ public static class AgfoTrust {
   }
   Write-Output ('Yedek: '+$BackupPath)
   if($fail) { exit 1 }
+ }
+ 'vive-run' {
+  # ViVeTool komutlarini (once /export yedegi, sonra degisiklik) tek yonetici onayiyla sirayla calistirir; biri basarisizsa durur.
+  # Yalnizca System Care'in kendi indirdigi ViVeTool.exe kabul edilir.
+  RequireAdmin
+  $root=[IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'AGFO\SystemCare\tools\vivetool'))
+  $n=0
+  foreach($argv in (ItemsFromB64)) {
+   $a=@($argv | ForEach-Object { [string]$_ })
+   if($a.Count -lt 2) { continue }
+   $exe=[IO.Path]::GetFullPath($a[0])
+   if(-not $exe.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($exe) -ne 'ViVeTool.exe') { throw ('Izin verilmeyen program: '+$a[0]) }
+   if($a[1] -notmatch '^/(enable|disable|reset|fullreset|export|import|query|lkgstatus|fixlkg|changestamp)$') { throw ('Izin verilmeyen komut: '+$a[1]) }
+   Write-Output ('> ViVeTool ' + (($a | Select-Object -Skip 1) -join ' '))
+   $out=& $exe @($a | Select-Object -Skip 1) 2>&1
+   $rc=$LASTEXITCODE
+   foreach($l in $out) { Write-Output ([string]$l) }
+   $n++
+   if($rc -ne 0) { Write-Output ('ViVeTool cikis kodu: '+$rc); exit $rc }
+   if($a[1] -match '^/(enable|disable|reset|fullreset|import|fixlkg|export)$' -and ($out -join "`n") -match '(?i)\bfailed\b|\berror\b|not supported') { Write-Output 'ViVeTool hata bildirdi.'; exit 5 }
+  }
+  Write-Output ('Tamam: {0} komut. Degisikliklerin etkin olmasi icin bilgisayari yeniden baslatin.' -f $n)
  }
 }

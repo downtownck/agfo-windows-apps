@@ -30,10 +30,11 @@ from sc_ai import AiPage  # noqa: E402
 from sc_netopt import NetOptPage  # noqa: E402
 from sc_amd import AmdPage  # noqa: E402
 from sc_dstore import DriverStorePage  # noqa: E402
+from sc_vive import VivePage  # noqa: E402
 from sc_common import CommonMixin  # noqa: E402
 
 
-class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, TweaksPage, PhantomPage, DriversPage, AppsPage, InstallPage, VpnPage, MaintPage, PadPage, HardwarePage, VendorPage, ProcsPage, AiPage, NetOptPage, AmdPage, DriverStorePage, CommonMixin, tk.Tk):
+class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, TweaksPage, PhantomPage, DriversPage, AppsPage, InstallPage, VpnPage, MaintPage, PadPage, HardwarePage, VendorPage, ProcsPage, AiPage, NetOptPage, AmdPage, DriverStorePage, VivePage, CommonMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.admin = core.is_admin()
@@ -202,6 +203,7 @@ class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, Tweaks
         self.tabs.bind('<<NotebookTabChanged>>', self._netopt_on_tab, add='+')
         self.tabs.bind('<<NotebookTabChanged>>', self._amd_on_tab, add='+')
         self.tabs.bind('<<NotebookTabChanged>>', self._dstore_on_tab, add='+')
+        self.tabs.bind('<<NotebookTabChanged>>', self._vive_on_tab, add='+')
         self.theme_hooks.append(self.net.retheme)
         self._open_last_page()
 
@@ -224,7 +226,7 @@ class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, Tweaks
     def nav_pages(self):
         return [('Genel', [('Genel bakış', self._tab_overview), ('AI asistan', self._tab_ai), ('Motorlar', self._tab_engines)]),
                 ('Temizlik', [('Temizlik', self._tab_clean), ('Bloatware', self._tab_bloat), ('Dosya düzeni', self._tab_organizer)]),
-                ('Sistem', [('İnce ayarlar', self._tab_tweaks), ('Çalışan uygulamalar', self._tab_procs), ('Servisler', self._tab_services),
+                ('Sistem', [('İnce ayarlar', self._tab_tweaks), ('Windows özellikleri', self._tab_vive), ('Çalışan uygulamalar', self._tab_procs), ('Servisler', self._tab_services),
                             ('Başlangıç', self._tab_startup), ('Bakım ve sağlık', self._tab_maint)]),
                 ('Uygulamalar', [('Programlar', self._tab_programs), ('Uygulama güncellemeleri', self._tab_apps), ('Uygulama kur', self._tab_install)]),
                 ('Ağ', [('İnternet hızı', self._tab_netspeed), ('DNS yönetimi', self._tab_dns), ('VPN', self._tab_vpn), ('Ağ tarayıcı', lambda f: self.net.build_scan(f)), ('Ağ testleri', lambda f: self.net.build_diag(f)),

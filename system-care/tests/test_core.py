@@ -1683,4 +1683,75 @@ def driverstore_and_amd_verify():
     assert "('Sürücü deposu', self._tab_dstore)" in app_source()
 
 
+VIVE_QUERY_OUT = """ViVeTool v0.3.4 - Windows feature configuration tool
+
+[41415841] (StartMenuRecommendedSectionToggle)
+Priority        : User (8)
+State           : Enabled (2)
+Type            : Override (0)
+
+[39809531]
+Priority        : Service (4)
+State           : Disabled (1)
+Type            : Experiment (1)
+Variant         : 3
+"""
+
+
+@test
+def vive_tool():
+    """4.6: ViVeTool — sabit surum + SHA-256, komut kurucular (ID dogrulama), /query ayristirma, sozluk arama, guvenli kurulum."""
+    import hashlib, zipfile, io
+    import care_vive as vv
+    assert vv.VERSION == '0.3.4' and all(len(sha) == 64 for _u, sha in vv.ASSETS.values())
+    assert all(u.startswith('https://github.com/thebookisclosed/ViVe/releases/download/v0.3.4/') for u, _s in vv.ASSETS.values())
+    assert vv.clean_ids('41415841, 39809531;x 0 41415841 99999999999') == ['41415841', '39809531']
+    assert vv.cmd('V.exe', 'enable', '41415841,39809531') == ['V.exe', '/enable', '/id:41415841,39809531']
+    assert vv.cmd('V.exe', 'enable', ['1'], variant='3') == ['V.exe', '/enable', '/id:1', '/variant:3']
+    assert vv.cmd('V.exe', 'disable', '7') == ['V.exe', '/disable', '/id:7'] and vv.cmd('V.exe', 'reset', '7') == ['V.exe', '/reset', '/id:7']
+    assert vv.cmd('V.exe', 'import', filename='b.bin', replace=True) == ['V.exe', '/import', '/filename:b.bin', '/replace']
+    assert vv.cmd('V.exe', 'export', filename='b.bin') == ['V.exe', '/export', '/filename:b.bin'] and vv.cmd('V.exe', 'fullreset') == ['V.exe', '/fullreset']
+    for bad in (lambda: vv.cmd('V.exe', 'enable', 'abc'), lambda: vv.cmd('V.exe', 'enable', '1', variant='99'), lambda: vv.cmd('V.exe', 'format')):
+        try:
+            bad(); raise AssertionError('hata bekleniyordu')
+        except ValueError:
+            pass
+    q = vv.parse_query(VIVE_QUERY_OUT.splitlines())
+    assert q == [{'id': '41415841', 'name': 'StartMenuRecommendedSectionToggle', 'priority': 'User', 'state': 'Enabled', 'type': 'Override', 'variant': '0'},
+                 {'id': '39809531', 'name': '', 'priority': 'Service', 'state': 'Disabled', 'type': 'Experiment', 'variant': '3'}], q
+    assert vv.is_user_override(q[0]) and not vv.is_user_override(q[1]) and vv.state_tr('Enabled') == 'açık'
+    with tempfile.TemporaryDirectory() as d:
+        pf = pathlib.Path(d) / 'FeatureDictionary.pfs'
+        pf.write_text('Servicing_SearchIconOnTabSwitch_56246293,56246293\nStartMenuRecommendedSectionToggle,41415841\nbozuk satir\nFileExplorerTabs,39145991\n', encoding='utf-8')
+        dic = vv.load_dictionary(pf)
+        assert len(dic) == 3 and vv.search(dic, 'start menu') == vv.search(dic, 'startmenu') == [('StartMenuRecommendedSectionToggle', '41415841')]
+        assert vv.search(dic, '39145991') == [('FileExplorerTabs', '39145991')] and vv.search(dic, '') == []
+        # kurulum: SHA-256 dogrulanir, zip guvenli acilir
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as z:
+            z.writestr('ViVeTool.exe', b'MZ'); z.writestr('FeatureDictionary.pfs', 'A,1\n'); z.writestr('Albacore.ViVe.dll', b'x')
+        data = buf.getvalue()
+        old = dict(vv.ASSETS)
+        vv.ASSETS['x64'] = ('https://github.com/x/y.zip', hashlib.sha256(data).hexdigest())
+        vv.ASSETS['arm64'] = vv.ASSETS['x64']
+
+        class FakeCore:
+            safe_extract = staticmethod(c.safe_extract)
+
+            @staticmethod
+            def download(url, dest, allowed, progress=None, should_stop=None, sha256=None, max_bytes=None):
+                assert c.host_allowed(url, allowed) and sha256 == hashlib.sha256(data).hexdigest()
+                pathlib.Path(dest).parent.mkdir(parents=True, exist_ok=True); pathlib.Path(dest).write_bytes(data)
+        try:
+            exe = vv.install(d, FakeCore)
+            assert pathlib.Path(exe).name == 'ViVeTool.exe' and vv.find_exe(d) is not None and (pathlib.Path(exe).parent / 'FeatureDictionary.pfs').is_file()
+            assert not list((pathlib.Path(d) / 'tools').glob('*.zip'))
+        finally:
+            vv.ASSETS.clear(); vv.ASSETS.update(old)
+    ps1 = (ROOT / 'care_tasks.ps1').read_text(encoding='utf-8')
+    vr = ps1.split("\n 'vive-run' {")[1].split("\n '")[0]
+    assert 'RequireAdmin' in vr and "tools\\vivetool" in vr and "'ViVeTool.exe'" in vr and 'Izin verilmeyen komut' in vr
+    assert "('Windows özellikleri', self._tab_vive)" in app_source()
+
+
 print('PASS core: %d test (%s)' % (len(PASSED), ', '.join(PASSED)))

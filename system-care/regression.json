@@ -34,7 +34,8 @@
    "İnternet hızı",
    "DNS yönetimi",
    "AMD",
-   "Sürücü deposu"
+   "Sürücü deposu",
+   "Windows özellikleri"
   ],
   "powershell_actions": [
    "amd-backup",
@@ -98,6 +99,7 @@
    "temp-preview",
    "tweak-read",
    "tweak-write",
+   "vive-run",
    "vpn-status"
   ],
   "powershell_params": [
@@ -851,6 +853,13 @@
    "purpose": "Surucu deposu: kullanimda / ayni surum kullanimda / eski surum (yardimci bilesenler dahil) / yinelenen; silme oncesi yedek, /force yok; AMD dogrulama (kod 0, amdwddmg Running, WATCHDOG/141/117/1b0/4101 duzeltme anindan sonra yok); guncelleyici uyarilari",
    "type": "unit+gui+windows",
    "script": "tests/test_core.py::driverstore_and_amd_verify, tests/test_gui_nav.py, tests/test_windows.py (driverstore-list)",
+   "required_for_package": true
+  },
+  {
+   "id": "SC-096",
+   "purpose": "ViVeTool: sabit surum+SHA-256 indirme, ID dogrulama, /query ayristirma, sozluk arama, degisiklikten once /export, tek UAC, yalniz kendi ViVeTool.exe ve izinli komutlar; Windows CI da gercek ac/sorgula/sifirla",
+   "type": "unit+gui+windows",
+   "script": "tests/test_core.py::vive_tool, tests/test_gui_nav.py, tests/test_windows.py (vive.*)",
    "required_for_package": true
   }
  ]
