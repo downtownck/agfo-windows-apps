@@ -1600,4 +1600,43 @@ def netopt_analysis():
     assert "('İnternet hızı', self._tab_netspeed)" in src and "('DNS yönetimi', self._tab_dns)" in src
 
 
+from amd_fixture import AMD_DIAG  # noqa: E402
+
+
+@test
+def amd_diagnosis():
+    """4.5: AMD surucu tanisi — hata kodu 43, cokmeler (4101 / LiveKernelEvent 141), eski paketler, HP notu, DDU -cleanamd."""
+    import datetime as _dt
+    import care_amd as ca
+    f = ca.analyze(AMD_DIAG, today=_dt.date(2026, 12, 1))
+    titles = {t: (sev, d) for sev, t, d in f}
+    assert titles['Aygıt hatası: kod 43'][0] == 'sorun' and 'durdurdu' in titles['Aygıt hatası: kod 43'][1]
+    assert sum(1 for _s, t, _d in f if t.startswith('Aygıt hatası')) == 1            # ayni aygit iki kez sayilmaz
+    cr = titles['Son 14 günde sürücü çökmesi']
+    assert cr[0] == 'sorun' and '4 kez' in cr[1] and 'LiveKernelEvent 141' in cr[1] and '1abc' not in cr[1]
+    assert titles['Sürücü eski (2022-03-01)'][0] == 'dikkat' and titles['Depoda 3 AMD sürücü paketi'][0] == 'dikkat'
+    assert 'HP dizüstü' in titles and 'Windows Update sürücüyü değiştirebilir' in titles and 'AMD yazılımı çöküyor' in titles
+    assert 'Belirgin sorun bulunmadı' not in titles
+    ok = dict(AMD_DIAG, gpus=[dict(AMD_DIAG['gpus'][0], err=0, date='2026-10-01')], devices=[], tdr=0, driver_events=0, live_kernel={}, app_crashes=0,
+              packages=AMD_DIAG['packages'][:1], maker='LENOVO')
+    f2 = ca.analyze(ok, today=_dt.date(2026, 12, 1))
+    assert f2[0][0] == 'tamam' and not [x for x in f2 if x[0] in ('sorun', 'dikkat')], f2
+    basic = dict(ok, gpus=[dict(ok['gpus'][0], name='Microsoft Basic Display Adapter', inf='display.inf')])
+    assert any(t == 'AMD sürücüsü yüklü değil' for _s, t, _d in ca.analyze(basic, today=_dt.date(2026, 12, 1)))
+    assert ca.analyze({'gpus': [{'name': 'Intel UHD', 'amd': False}], 'devices': []})[0][1] == 'AMD ekran kartı bulunamadı'
+    assert ca.ddu_cmd('d.exe') == ['d.exe', '-silent', '-cleanamd', '-nosafemodemsg', '-createsystemrestorepoint', '-restart']
+    assert ca.summary(AMD_DIAG).startswith('AMD Radeon(TM) Graphics · sürücü 30.0.13025.1000')
+    ps1 = (ROOT / 'care_tasks.ps1').read_text(encoding='utf-8')
+    head = ps1.split(')][string]$Action')[0]
+    for act in ('amd-diag', 'amd-backup', 'amd-remove-packages', 'amd-restore', 'hpia-drivers'):
+        assert "'%s'" % act in head and ("\n '%s' {" % act) in ps1, act
+    for act in ('amd-backup', 'amd-remove-packages', 'amd-restore', 'hpia-drivers'):
+        assert 'RequireAdmin' in ps1.split("\n '%s' {" % act)[1].split("\n '")[0], act
+    assert "pnputil.exe /delete-driver $x.inf /uninstall /force" in ps1 and "/export-driver $x.inf" in ps1
+    import care_tweaks as tw
+    it = tw.item_by_id()['tweak-wu-no-drivers']
+    assert it['reg'][0]['name'] == 'ExcludeWUDriversInQualityUpdate' and it['reg'][0]['off'] is None and 'tweak-disable-mpo' in tw.item_by_id()
+    assert "('AMD', self._tab_amd)" in app_source()
+
+
 print('PASS core: %d test (%s)' % (len(PASSED), ', '.join(PASSED)))

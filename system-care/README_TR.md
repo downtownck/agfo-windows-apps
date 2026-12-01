@@ -7,6 +7,14 @@
 
 İlk açılışta **Motorlar** sekmesindeki "Eksik motorları kur" düğmesine basın.
 
+## 4.5'te ne değişti — AMD ekran sürücüsü tanısı ve onarımı
+**Donanım › AMD:**
+- **Tanıla:** aygıt durumu ve hata kodu (ör. 43), Microsoft Temel Görüntü Bağdaştırıcısı'na düşme, sürücü sürümü/tarihi, depodaki eski AMD paketleri, AMD yazılımları ve servisleri, son 14 günün sürücü çökmeleri (olay 4101, LiveKernelEvent 141/117), AMD yazılım çökmeleri, Windows Update sürücü ayarı, MPO durumu. HP dizüstülerinde HP sürücüsü önerilir. "AI ile yorumla" sonuçları AI asistana götürür.
+- **1 · Yedekle:** kurulu AMD sürücü paketleri dışarı aktarılır (aynı sürüme dönmek için).
+- **2 · Kaldır:** paketleri Windows sürücü deposundan silme (pnputil) ya da DDU ile derin temizlik (`-cleanamd`, geri yükleme noktası, yeniden başlatma).
+- **3 · Yeniden kur:** yedekten, HP Image Assistant ile (kurumsal HP modelleri), Windows Update'ten (Sürücüler sayfası), üretici sayfası ya da AMD sitesi.
+- **Düzeltmeler:** MPO kapat (titreme / siyah ekran), Windows Update sürücü kurmasın (kurduğunuz sürücünün üzerine yazılmasın). İkisi de İnce ayarlar › Geçmiş'ten geri alınır.
+
 ## 4.4'te ne değişti — İnternet hızı ve DNS yönetimi
 **Ağ › İnternet hızı:** bilinen "internet hızlandırma / ping düşürme" adımlarını otomatik denetler ve önerileri seçilip uygulanabilir hale getirir:
 - **DNS:** mevcut DNS ile Cloudflare, Google, Quad9 gerçek çözümleme süresiyle ölçülür; belirgin fark varsa en hızlısı önerilir (Tailscale DNS'ine ve yerel filtre DNS'lerine dikkat edilir).

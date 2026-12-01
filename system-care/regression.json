@@ -32,9 +32,14 @@
    "Aygıt temizliği",
    "Kol / Gamepad",
    "İnternet hızı",
-   "DNS yönetimi"
+   "DNS yönetimi",
+   "AMD"
   ],
   "powershell_actions": [
+   "amd-backup",
+   "amd-diag",
+   "amd-remove-packages",
+   "amd-restore",
    "app-scan",
    "app-update",
    "appx-list",
@@ -59,6 +64,7 @@
    "explorer-restart",
    "health-repair",
    "health-scan",
+   "hpia-drivers",
    "hw-inventory",
    "lenovo-install",
    "lenovo-scan",
@@ -827,6 +833,13 @@
    "purpose": "Internet hizi: DNS olcerek oneri (kucuk farkta/Tailscale DNS te degistirmez), SpeedDuplex otomatik, DO kapat, WU hizmeti onerilmez; uygulama tweak-write plani + nic-speed-set (admin); DNS yonetimi hiz testi ve uygula/DHCP",
    "type": "unit+gui+windows",
    "script": "tests/test_core.py::netopt_analysis, tests/test_gui_nav.py, tests/test_windows.py (net-scan, dns-bench)",
+   "required_for_package": true
+  },
+  {
+   "id": "SC-094",
+   "purpose": "AMD tanisi: kod 43, TDR/LiveKernelEvent 141, eski paket, Temel Goruntu Bagdastiricisi, HP notu; yedekle/kaldir/DDU -cleanamd/yedekten kur isleri; MPO ve WU-surucu tweak planlari",
+   "type": "unit+gui+windows",
+   "script": "tests/test_core.py::amd_diagnosis, tests/test_gui_nav.py, tests/test_windows.py (amd-diag)",
    "required_for_package": true
   }
  ]

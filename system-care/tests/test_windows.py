@@ -73,6 +73,14 @@ if (_edsrc / 'agfo_secrets.py').is_file():
     check('ai.reads_ai_editor_secret', _ai.unprotect(_eds.protect(_tok), _ai.EDITOR_ENTROPY) == _tok)
     sys.path.remove(str(_edsrc))
 
+# 4.5: AMD surucu tanisi (gercek PowerShell; CI makinesinde AMD kart yok — kayit yine uretilmeli)
+import care_amd as _ca  # noqa: E402
+code, lines, bad = ps('amd-diag')
+_ar = [json.loads(l[2:]) for l in lines if l.startswith('@@') and '"amd-diag"' in l]
+check('ps.amd-diag', code == 0 and not bad and len(_ar) == 1 and isinstance(_ar[0].get('gpus'), list) and 'tdr' in _ar[0], (code, bad, lines[-6:]))
+if _ar:
+    check('amd.analyze_real', bool(_ca.analyze(_ar[0])), _ar[0])
+
 # 4.4: internet hizi taramasi ve DNS hiz testi (gercek PowerShell 5.1; yalniz okur)
 import care_netopt as _no  # noqa: E402
 import base64 as _b64n  # noqa: E402
@@ -241,7 +249,7 @@ def idle(timeout=300):
 pump(1.0); idle()
 for i in range(len(app.tabs.pages)):
     app.tabs.select(i); pump(0.05)
-check('gui.all_pages', len(app.tabs.pages) == 29, len(app.tabs.pages))
+check('gui.all_pages', len(app.tabs.pages) == 30, len(app.tabs.pages))
 idle()
 app.tabs.select('Genel bakış'); pump(0.3)
 if not app.ov_loaded:

@@ -50,7 +50,7 @@ ACTION_INSTRUCTION = (
     'type yalnız şunlardan biri: startup_disable, startup_enable (name = başlangıç öğesinin listedeki adı); '
     'service_stop, service_start, service_manual, service_disabled, service_auto (name = servisin kısa adı); '
     'process_end (name = süreç adı); open_page (name = uygulama sayfası: Üretici desteği, NVIDIA, Sürücüler, Temizlik, Bloatware, '
-    'Disk sağlığı, Aygıt yöneticisi, Uygulama güncellemeleri, Programlar, Bakım ve sağlık); open_settings (name = ms-settings: ile başlayan Windows ayar adresi). '
+    'Disk sağlığı, Aygıt yöneticisi, Uygulama güncellemeleri, Programlar, Bakım ve sağlık, AMD, İnternet hızı, DNS yönetimi); open_settings (name = ms-settings: ile başlayan Windows ayar adresi). '
     'Yalnız verilen verideki adları aynen kullan; emin olmadığın ya da kullanıcının kullanımına bağlı öneriyi "dikkat" işaretle; '
     'uygulanacak öneri yoksa AGFO_ACTIONS: [] yaz. Bu satırdan metin içinde söz etme.')
 

@@ -94,7 +94,7 @@ check('mode', (m.TB is not None) == (MODE == 'modern'), m.TB_STATE)
 titles = [p['title'] for p in app.tabs.pages]
 check('nav.pages', titles == ['Genel bakış', 'AI asistan', 'Motorlar', 'Temizlik', 'Bloatware', 'Dosya düzeni', 'İnce ayarlar', 'Çalışan uygulamalar', 'Servisler', 'Başlangıç', 'Bakım ve sağlık', 'Programlar',
                               'Uygulama güncellemeleri', 'Uygulama kur', 'İnternet hızı', 'DNS yönetimi', 'VPN', 'Ağ tarayıcı', 'Ağ testleri', 'SSH sunucularım', 'SSH oturumları',
-                              'Sistem özeti', 'Aygıt yöneticisi', 'Disk sağlığı', 'Sürücüler', 'Üretici desteği', 'NVIDIA', 'Aygıt temizliği', 'Kol / Gamepad'], titles)
+                              'Sistem özeti', 'Aygıt yöneticisi', 'Disk sağlığı', 'Sürücüler', 'Üretici desteği', 'NVIDIA', 'AMD', 'Aygıt temizliği', 'Kol / Gamepad'], titles)
 check('nav.last_page', app.tabs.tab(app.tabs.current, 'text') == 'İnce ayarlar', app.tabs.current)
 seen = []
 app.tabs.bind('<<NotebookTabChanged>>', lambda _e: seen.append(app.tabs.current), add='+')
@@ -695,6 +695,40 @@ check('dns.dhcp', runs and runs[0][0][0]['servers'] == [] and 'DHCP' in runs[0][
 sys.modules['sc_netopt'].messagebox.askyesno = _ask2
 app._tw_run, app.start = real_tw, real_start2
 shot('dns')
+
+# ---- 4.5 AMD tanisi ve onarim (sahte tani kaydi; PowerShell yok)
+from amd_fixture import AMD_DIAG  # noqa: E402
+app.tabs.select('AMD'); pump(0.2)
+app._amd_render(AMD_DIAG)
+T = app.amd_tree
+kids = [T.item(i, 'text') for i in T.get_children('f')]
+check('amd.render', 'Sorun var' in app.amd_state.get() and any('kod 43' in k for k in kids) and any('çökmesi' in k for k in kids)
+      and len(T.get_children('p')) == 3 and 'bad' in T.item(T.get_children('f')[0], 'tags'), (app.amd_state.get(), kids))
+started3, runs3 = [], []
+real_start3, real_tw3 = app.start, app._tw_run
+app.start = lambda jobs, quiet=False: started3.extend(jobs) or True
+app._tw_run = lambda plan, title, rp=False, undo_sid=None, after=None: runs3.append((plan, title))
+_sam = sys.modules['sc_amd']
+_ask3 = _sam.messagebox.askyesno
+_sam.messagebox.askyesno = lambda *a, **k: True
+app.amd_backup()
+bj = started3[-1] if started3 else None
+check('amd.backup_job', bj is not None and 'amd-backup' in bj.cmd and '-BackupPath' in bj.cmd and 'driver-backup' in bj.cmd[bj.cmd.index('-BackupPath') + 1])
+app.amd_remove()
+check('amd.remove_job', 'amd-remove-packages' in started3[-1].cmd)
+app.amd_ddu()
+check('amd.ddu_job', started3[-1].admin and '-cleanamd' in started3[-1].cmd and '-restart' in started3[-1].cmd)
+app.amd_tweak('tweak-disable-mpo')
+check('amd.mpo_plan', runs3 and any(o.get('name') == 'OverlayTestMode' and o.get('value') == '5' for o in runs3[-1][0]))
+app.amd_tweak('tweak-wu-no-drivers')
+check('amd.wu_plan', any(o.get('name') == 'ExcludeWUDriversInQualityUpdate' for o in runs3[-1][0]))
+app.settings['amd_backup'] = str(pathlib.Path(os.environ['LOCALAPPDATA']))
+app.amd_restore()
+check('amd.restore_job', 'amd-restore' in started3[-1].cmd and started3[-1].cmd[started3[-1].cmd.index('-BackupPath') + 1] == app.settings['amd_backup'])
+app.settings.pop('amd_backup', None)
+_sam.messagebox.askyesno = _ask3
+app.start, app._tw_run = real_start3, real_tw3
+shot('amd')
 
 check('busy_free', not app.busy)
 app.destroy()

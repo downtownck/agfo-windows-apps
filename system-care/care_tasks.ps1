@@ -1,5 +1,5 @@
 param(
- [Parameter(Mandatory=$true)][ValidateSet('driver-scan','driver-install','devices','drivers-list','driver-backup','app-scan','app-update','temp-preview','temp-clean','component-analyze','component-clean','health-scan','health-repair','system-info','restore-point','recycle-paths','driver-analyze','appx-list','appx-remove','phantom-list','phantom-remove','controller-list','controller-reset','bt-restart','tweak-read','tweak-write','dns-list','dns-flush','explorer-restart','vpn-status','hw-inventory','disk-health','pnp-list','pnp-action','overview','sensors','oem-info','nvidia-info','nvidia-uninstall','nvidia-remove-packages','sig-check','lenovo-scan','lenovo-install','dell-scan','dell-install','proc-list','proc-kill','svc-list','svc-action','startup-list','startup-set','net-scan','nic-speed-set','dns-bench')][string]$Action,
+ [Parameter(Mandatory=$true)][ValidateSet('driver-scan','driver-install','devices','drivers-list','driver-backup','app-scan','app-update','temp-preview','temp-clean','component-analyze','component-clean','health-scan','health-repair','system-info','restore-point','recycle-paths','driver-analyze','appx-list','appx-remove','phantom-list','phantom-remove','controller-list','controller-reset','bt-restart','tweak-read','tweak-write','dns-list','dns-flush','explorer-restart','vpn-status','hw-inventory','disk-health','pnp-list','pnp-action','overview','sensors','oem-info','nvidia-info','nvidia-uninstall','nvidia-remove-packages','sig-check','lenovo-scan','lenovo-install','dell-scan','dell-install','proc-list','proc-kill','svc-list','svc-action','startup-list','startup-set','net-scan','nic-speed-set','dns-bench','amd-diag','amd-backup','amd-remove-packages','amd-restore','hpia-drivers')][string]$Action,
  [string]$BackupPath = '',
  [string]$UpdateIds = '',
  [string]$Paths = '',
@@ -316,6 +316,23 @@ function DnsSet([string]$alias,$servers) {
 function OpNeedsAdmin($op) {
  if(@('svc','task','dns') -contains [string]$op.t) { return $true }
  return ([string]$op.t -eq 'reg' -and @('HKLM','HKU') -contains [string]$op.hive)
+}
+
+# ---- 4.5 AMD ekran surucusu tanisi
+function AmdInfPackages {
+ # Windows surucu deposundaki AMD ekran paketleri (oemNN.inf); dile bagli pnputil ciktisi yerine INF dosyalari okunur.
+ $out=@()
+ foreach($f in @(Get-ChildItem -LiteralPath (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -ErrorAction SilentlyContinue)) {
+  try { $t=Get-Content -LiteralPath $f.FullName -Raw -ErrorAction Stop } catch { continue }
+  if($t -notmatch '(?im)^\s*Class\s*=\s*Display\s*$') { continue }
+  if($t -notmatch '(?i)Advanced Micro Devices|ATI Technologies|\bAMD\b|VEN_1002') { continue }
+  $ver=''; if($t -match '(?im)^\s*DriverVer\s*=\s*([^\r\n;]+)') { $ver=$Matches[1].Trim() }
+  $out+=[ordered]@{inf=$f.Name;driver_ver=$ver;size=[int64]$f.Length}
+ }
+ return $out
+}
+function EventsSince([hashtable]$flt,[int]$max=200) {
+ try { return @(Get-WinEvent -FilterHashtable $flt -MaxEvents $max -ErrorAction Stop) } catch { return @() }
 }
 
 # ---- 4.4 internet hizi / ping taramasi (yalnizca okur)
@@ -1293,5 +1310,127 @@ public static class AgfoTrust {
    EmitD $r
    Write-Output ('DNS {0}: cozumleme {1} ms (basarisiz {2}), ping {3} ms' -f $d,$(if($null -ne $r.median){$r.median}else{'-'}),$r.fail,$(if($null -ne $pg.avg){$pg.avg}else{'-'}))
   }
+ }
+ 'amd-diag' {
+  # AMD ekran karti / surucu tanisi (yalnizca okur): aygit durumu ve hata kodu, surucu surumu/tarihi, depodaki paketler,
+  # AMD yazilimlari ve servisleri, son 14 gunun surucu cokmeleri (TDR 4101, LiveKernelEvent 141/117), Windows Update surucu ayarlari, MPO.
+  $since=(Get-Date).AddDays(-14)
+  $cs=@(Cim Win32_ComputerSystem)[0]
+  $gpus=@()
+  foreach($g in (Cim Win32_VideoController)) {
+   $gpus+=[ordered]@{name=(Txt $g.Name);driver=(Txt $g.DriverVersion);date=(SafeDate $g.DriverDate);pnp=(Txt $g.PNPDeviceID);inf=(Txt $g.InfFilename);
+    status=(Txt $g.Status);err=[int]$g.ConfigManagerErrorCode;amd=([string]$g.PNPDeviceID -match 'VEN_1002');ram=[int64]$g.AdapterRAM}
+  }
+  # AMD aygitlari (devre disi ya da surucusuz olanlar Win32_VideoController'da gorunmeyebilir)
+  $devs=@()
+  foreach($d in (Cim Win32_PnPEntity)) {
+   if([string]$d.PNPDeviceID -match 'VEN_1002' -and ([string]$d.PNPClass -eq 'Display' -or [string]$d.PNPClass -eq '')) {
+    $devs+=[ordered]@{name=(Txt $d.Name);pnp=(Txt $d.PNPDeviceID);cls=(Txt $d.PNPClass);err=[int]$d.ConfigManagerErrorCode;status=(Txt $d.Status)}
+   }
+  }
+  $pk=AmdInfPackages
+  $roots=@('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')
+  $apps=@(); $ddu=''; $hpia=''
+  foreach($r in $roots) {
+   foreach($k in @(Get-ChildItem -LiteralPath $r -ErrorAction SilentlyContinue)) {
+    try { $p=Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction Stop } catch { continue }
+    $dn=[string]$p.DisplayName; if(-not $dn) { continue }
+    if([string]$p.Publisher -match '^(Advanced Micro Devices|AMD)') { $apps+=[ordered]@{name=$dn;version=[string]$p.DisplayVersion} }
+    if($dn -eq 'Display Driver Uninstaller') { $loc=[string]$p.InstallLocation; if(-not $loc -and $p.DisplayIcon) { $loc=Split-Path ([string]$p.DisplayIcon).Trim('"') -Parent }; if($loc) { $e=Join-Path $loc 'Display Driver Uninstaller.exe'; if(Test-Path -LiteralPath $e) { $ddu=$e } } }
+    if($dn -like 'HP Image Assistant*') { $loc=[string]$p.InstallLocation; if($loc) { $e=Join-Path $loc 'HPImageAssistant.exe'; if(Test-Path -LiteralPath $e) { $hpia=$e } } }
+   }
+  }
+  if(-not $ddu) { $e=Join-Path $env:ProgramFiles 'Display Driver Uninstaller\Display Driver Uninstaller.exe'; if(Test-Path -LiteralPath $e) { $ddu=$e } }
+  if(-not $hpia) { foreach($c in @('C:\SWSetup\HPImageAssistant\HPImageAssistant.exe',(Join-Path $env:ProgramFiles 'HP\HPIA\HPImageAssistant.exe'),(Join-Path ${env:ProgramFiles(x86)} 'HP\HPIA\HPImageAssistant.exe'))) { if($c -and (Test-Path -LiteralPath $c)) { $hpia=$c; break } } }
+  $svcs=@()
+  foreach($sv in @(Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(AMD External Events Utility|amdfendr|AMD Crash Defender Service|AMDRyzenMasterDriverV\d+|amdacpbus)$' -or $_.DisplayName -match '^AMD ' })) {
+   $svcs+=[ordered]@{name=[string]$sv.Name;display=[string]$sv.DisplayName;state=[string]$sv.Status;start=[string]$sv.StartType}
+  }
+  # Olaylar
+  $tdr=@(EventsSince @{LogName='System';ProviderName='Display';Id=4101;StartTime=$since} 200)
+  $drv=@(EventsSince @{LogName='System';ProviderName=@('amdkmdag','amdwddmg','atikmdag','amdkmpfd','amdfendr');Level=@(1,2,3);StartTime=$since} 200)
+  $lke=@{}
+  foreach($e in (EventsSince @{LogName='Application';ProviderName='Windows Error Reporting';Id=1001;StartTime=$since} 400)) {
+   $m=[string]$e.Message
+   if($m -match 'LiveKernelEvent' -and $m -match 'P1:\s*([0-9a-fA-F]+)') { $c=$Matches[1].ToLower(); $lke[$c]=1+[int]$lke[$c] }
+  }
+  $crash=0
+  foreach($e in (EventsSince @{LogName='Application';ProviderName='Application Error';Id=1000;StartTime=$since} 400)) { if([string]$e.Message -match '(?i)radeon|amdow|amdrsserv|cncmd|atiedx|amdxx|aticfx') { $crash++ } }
+  $last=''
+  $all=@($tdr+$drv | Sort-Object TimeCreated -Descending)
+  if($all.Count) { $last=$all[0].TimeCreated.ToString('yyyy-MM-dd HH:mm') }
+  $samples=@($all | Select-Object -First 5 | ForEach-Object { [ordered]@{time=$_.TimeCreated.ToString('yyyy-MM-dd HH:mm');id=[int]$_.Id;source=[string]$_.ProviderName;msg=(([string]$_.Message) -replace '\s+',' ').Substring(0,[math]::Min(220,(([string]$_.Message) -replace '\s+',' ').Length))} })
+  # Ayarlar
+  $wu=[ordered]@{exclude=$null;search_order=$null}
+  try { $wu.exclude=[int](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' -Name ExcludeWUDriversInQualityUpdate -ErrorAction Stop).ExcludeWUDriversInQualityUpdate } catch {}
+  try { $wu.search_order=[int](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching' -Name SearchOrderConfig -ErrorAction Stop).SearchOrderConfig } catch {}
+  $mpo=$null; try { $mpo=[int](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' -Name OverlayTestMode -ErrorAction Stop).OverlayTestMode } catch {}
+  $os=@(Cim Win32_OperatingSystem)[0]
+  EmitD ([ordered]@{type='amd-diag';maker=(Txt $cs.Manufacturer);model=(Txt $cs.Model);build=[int]$os.BuildNumber;gpus=$gpus;devices=$devs;packages=$pk;apps=$apps;services=$svcs;
+   tdr=$tdr.Count;driver_events=$drv.Count;live_kernel=$lke;app_crashes=$crash;last_event=$last;samples=$samples;wu=$wu;mpo=$mpo;ddu=$ddu;hpia=$hpia})
+  Write-Output ('Ekran kartlari: {0}' -f (($gpus | ForEach-Object { $_.name }) -join ', '))
+  Write-Output ('AMD surucu paketleri (depoda): {0} | Son 14 gun: TDR {1}, surucu olayi {2}, LiveKernelEvent {3}, uygulama cokmesi {4}' -f $pk.Count,$tdr.Count,$drv.Count,(($lke.Keys | ForEach-Object { '{0}x{1}' -f $_,$lke[$_] }) -join ' '),$crash)
+ }
+ 'amd-backup' {
+  # Kurulu AMD ekran surucu paketlerini disari aktarir (ayni surume geri donmek icin).
+  RequireAdmin
+  if(-not $BackupPath) { throw 'Yedek klasoru verilmedi.' }
+  New-Item -ItemType Directory -Path $BackupPath -Force | Out-Null
+  $pk=@(AmdInfPackages)
+  if(-not $pk.Count) { Write-Output 'Yedeklenecek AMD ekran surucu paketi yok.'; exit 2 }
+  $fail=0
+  foreach($x in $pk) {
+   $dst=Join-Path $BackupPath ($x.inf -replace '\.inf$','')
+   New-Item -ItemType Directory -Path $dst -Force | Out-Null
+   $o=& pnputil.exe /export-driver $x.inf $dst 2>&1
+   Write-Output ($o -join "`n")
+   if($LASTEXITCODE -ne 0) { $fail++ }
+  }
+  $size=(Get-ChildItem -LiteralPath $BackupPath -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+  EmitD ([ordered]@{type='amd-backup';path=$BackupPath;packages=$pk.Count;failed=$fail;mb=[math]::Round($size/1MB,1)})
+  Write-Output ('Yedek: {0} paket, {1:N1} MB -> {2}' -f $pk.Count,($size/1MB),$BackupPath)
+  if($fail) { exit 1 }
+ }
+ 'amd-remove-packages' {
+  # AMD ekran surucu paketlerini Windows surucu deposundan kaldirir (pnputil); aygit Microsoft Temel Goruntu Bagdastiricisina doner.
+  RequireAdmin
+  $pk=@(AmdInfPackages)
+  if(-not $pk.Count) { Write-Output 'Kaldirilacak AMD ekran surucu paketi yok.'; exit 0 }
+  $fail=0
+  foreach($x in $pk) {
+   if($x.inf -notmatch '^oem\d+\.inf$') { continue }
+   $o=& pnputil.exe /delete-driver $x.inf /uninstall /force 2>&1
+   Write-Output ($o -join "`n")
+   if($LASTEXITCODE -ne 0) { $fail++ }
+  }
+  Write-Output 'Yeniden baslatma onerilir. Ardindan surucuyu yedekten, HP / Windows Update uzerinden ya da AMD sitesinden kurun.'
+  if($fail) { exit 1 }
+ }
+ 'amd-restore' {
+  # Yedeklenen AMD surucu paketlerini yeniden kurar.
+  RequireAdmin
+  if(-not $BackupPath -or -not (Test-Path -LiteralPath $BackupPath)) { throw 'Yedek klasoru bulunamadi.' }
+  $infs=@(Get-ChildItem -LiteralPath $BackupPath -Recurse -Filter '*.inf' -ErrorAction SilentlyContinue)
+  if(-not $infs.Count) { Write-Output 'Yedek klasorunde surucu (.inf) yok.'; exit 2 }
+  $o=& pnputil.exe /add-driver (Join-Path $BackupPath '*.inf') /subdirs /install 2>&1
+  Write-Output ($o -join "`n")
+  $rc=$LASTEXITCODE
+  Write-Output ('pnputil cikis kodu: {0} (3010 = yeniden baslatma gerekli)' -f $rc)
+  if($rc -ne 0 -and $rc -ne 3010) { exit $rc }
+ }
+ 'hpia-drivers' {
+  # HP Image Assistant ile HP'nin bu model icin onerdigi suruculeri kurar (kurumsal HP modelleri: EliteBook, ProBook, ZBook, Elite/Pro masaustu).
+  RequireAdmin
+  $exe=$Paths
+  if(-not $exe -or -not (Test-Path -LiteralPath $exe)) { throw 'HP Image Assistant bulunamadi.' }
+  if($BackupPath) { $work=$BackupPath } else { $work=Join-Path $env:TEMP 'agfo-hpia' }
+  New-Item -ItemType Directory -Path $work -Force | Out-Null
+  $args2=@('/Operation:Analyze','/Category:Drivers','/Selection:All','/Action:Install','/Silent','/Noninteractive',('/ReportFolder:"{0}"' -f (Join-Path $work 'rapor')),('/SoftpaqDownloadFolder:"{0}"' -f (Join-Path $work 'softpaq')))
+  Write-Output ('HP Image Assistant: ' + ($args2 -join ' '))
+  $p=Start-Process -FilePath $exe -ArgumentList $args2 -Wait -PassThru
+  $rc=$p.ExitCode
+  $msg=switch($rc) { 0 {'tamam'} 256 {'uygulanacak oneri yok (suruculer guncel)'} 257 {'oneri yok'} 3010 {'tamam, yeniden baslatma gerekli'} 4096 {'bu model HP Image Assistant tarafindan desteklenmiyor (ev modelleri icin HP Support Assistant kullanin)'} default {'bkz. rapor klasoru'} }
+  Write-Output ('HP Image Assistant cikis kodu: {0} — {1}. Rapor: {2}' -f $rc,$msg,(Join-Path $work 'rapor'))
+  if(@(0,256,257,3010) -notcontains $rc) { exit $rc }
  }
 }
