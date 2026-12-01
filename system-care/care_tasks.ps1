@@ -1547,8 +1547,8 @@ public static class AgfoTrust {
    $a=@($argv | ForEach-Object { [string]$_ })
    if($a.Count -lt 2) { throw 'Gecersiz komut satiri.' }
    $exe=[IO.Path]::GetFullPath($a[0])
-   if(-not $exe.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($exe) -ne 'ViVeTool.exe') { throw ('Izin verilmeyen program: '+$a[0]) }
-   if($a[1] -notmatch '^/(enable|disable|reset|fullreset|export|import|query|lkgstatus|fixlkg|changestamp)$') { throw ('Izin verilmeyen komut: '+$a[1]) }
+   if(-not $exe.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($exe) -ne 'ViVeTool.exe') { Write-Output ('Izin verilmeyen program: '+$a[0]); exit 2 }
+   if($a[1] -notmatch '^/(enable|disable|reset|fullreset|export|import|query|lkgstatus|fixlkg|changestamp)$') { Write-Output ('Izin verilmeyen komut: '+$a[1]); exit 2 }
    Write-Output ('> ViVeTool ' + (($a | Select-Object -Skip 1) -join ' '))
    $out=& $exe @($a | Select-Object -Skip 1) 2>&1
    $rc=$LASTEXITCODE
