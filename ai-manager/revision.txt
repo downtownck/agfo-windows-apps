@@ -1,4 +1,27 @@
 Tarih: 2026-12-05
+Eski Versiyon: 17.20.0
+Yeni Versiyon: 17.21.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php; includes/functions.php; includes/core/class-request-guard.php; includes/core/class-installer.php; includes/class-model-intelligence.php; includes/ajax/class-data.php; includes/partials/modal.php; admin/class-admin.php; assets/js/script.js; tests/freellmapi-tests.php; readme.txt; README.md; revision.txt; revision.json
+
+Özet: OpenRouter yönlendiricileri ve Fusion buketleri model olarak seçilir; üst çubuktaki Fusion seçenekleri kaldırıldı.
+
+Yapılanlar:
+- agfo_openrouter_router_models(), agfo_router_model_info(), agfo_is_router_model(), agfo_pin_router_models(): FreeLLMAPI ve OpenRouter için ortak router katmanı.
+- OpenRouter: openrouter/auto, auto-beta, auto-code, pareto-code, free, fusion + fusion:<profil> buketleri listede en üstte (bodybuilder hariç).
+- agfo_openrouter_apply_fusion_bouquet(): fusion:<profil> → gerçek model + zorunlu openrouter:fusion aracı; Request Guard HTTP filtresinde uygulanır (agfo_api_post ve kendi isteğini kuran eklentiler).
+- Router/buket modellerinde ham prob yapılmaz; model satırında buket adı gösterilir.
+- Kontrol Merkezi üst çubuğu ve özetinden Fusion kaldırıldı; ayar sayfasındaki mod/profil seçimi kaldırıldı (Judge, panel listesi, sınırlar duruyor).
+- Yükseltmede açık Fusion modu kapatılır; OpenRouter seçiliyse model fusion:<profil> olur.
+- Testler: F19–F26.
+
+Geriye Uyumluluk: Bağlı eklentiler fusion:<profil> modelini alırsa istek OpenRouter'a gerçek model olarak gider.
+
+Migration: Otomatik (Fusion modu → buket modeli). OpenRouter modellerini bir kez yenilemek yeterli.
+
+====================================================================================================
+
+Tarih: 2026-12-05
 Eski Versiyon: 17.19.1
 Yeni Versiyon: 17.20.0
 Değişiklik Tipi: MINOR

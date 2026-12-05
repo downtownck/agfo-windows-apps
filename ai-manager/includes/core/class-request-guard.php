@@ -236,14 +236,14 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
         }
 
         /**
-         * NEW 17.20.0: FreeLLMAPI router modeli mi (auto, auto:fast, auto:smart, fusion …).
+         * NEW 17.20.0: Router modeli mi (FreeLLMAPI auto …; 17.21.0: OpenRouter router ve fusion: buketleri).
          */
         public static function is_router_model( string $provider, string $model ): bool {
+            if ( function_exists( 'agfo_is_router_model' ) ) {
+                return agfo_is_router_model( sanitize_key( $provider ), $model );
+            }
             if ( 'freellmapi' !== sanitize_key( $provider ) ) {
                 return false;
-            }
-            if ( function_exists( 'agfo_freellmapi_is_router_model' ) ) {
-                return agfo_freellmapi_is_router_model( $model );
             }
             $id = strtolower( trim( $model ) );
             return 'auto' === $id || 'fusion' === $id || 0 === strpos( $id, 'auto:' );
@@ -342,6 +342,13 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
             }
 
             $original = $body;
+
+            // NEW 17.21.0: "fusion:<profil>" buket modeli gercek modele + zorunlu Fusion aracina cevrilir.
+            if ( 'openrouter' === $endpoint['provider'] && 'chat' === $endpoint['kind'] && 0 === stripos( $model, 'fusion:' )
+                && function_exists( 'agfo_openrouter_apply_fusion_bouquet' ) ) {
+                $body  = agfo_openrouter_apply_fusion_bouquet( $body );
+                $model = (string) ( $body['model'] ?? $model );
+            }
 
             // Swap a model the provider already told us it cannot serve.
             $route = self::model_route( $endpoint['provider'], $model );

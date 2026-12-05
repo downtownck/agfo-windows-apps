@@ -327,27 +327,9 @@ public static function register_hooks(): void {
                 <div style="margin-top:24px;padding:18px;border:1px solid #dcdcde;border-radius:10px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);">
                     <h2 style="margin-top:0;">🧠 OpenRouter Fusion Manager</h2>
                     <p class="description">
-                        Fusion, sadece OpenRouter seçili çağrılarda merkezi olarak body içine <code>openrouter:fusion</code> tool bilgisini ekler. Diğer AGFO eklentileri aynı <code>agfo_api_post()</code> akışını kullanmaya devam eder.
+                        Fusion buketleri OpenRouter model listesinde <code>fusion:…</code> modelleri olarak seçilir.
                     </p>
                     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:14px;">
-                        <label>
-                            <strong>Fusion Modu</strong><br>
-                            <select name="agfo_fusion_mode" style="width:100%;margin-top:6px;">
-                                <option value="off" <?php selected( $fusion_config['mode'] ?? 'off', 'off' ); ?>>Kapalı</option>
-                                <option value="auto" <?php selected( $fusion_config['mode'] ?? 'off', 'auto' ); ?>>Auto - model gerekirse çağırır</option>
-                                <option value="force" <?php selected( $fusion_config['mode'] ?? 'off', 'force' ); ?>>Force - her OpenRouter isteğinde zorunlu</option>
-                            </select>
-                        </label>
-                        <label>
-                            <strong>Fusion Profili</strong><br>
-                            <select name="agfo_fusion_profile" style="width:100%;margin-top:6px;">
-                                <?php foreach ( $fusion_profiles as $fp_code => $fp ) : ?>
-                                    <option value="<?php echo esc_attr( $fp_code ); ?>" <?php selected( $fusion_config['profile'] ?? 'balanced', $fp_code ); ?>>
-                                        <?php echo esc_html( $fp['label'] ?? $fp_code ); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </label>
                         <label>
                             <strong>Judge Model</strong><br>
                             <input type="text" name="agfo_fusion_judge_model" value="<?php echo esc_attr( $fusion_config['judge_model'] ?? '' ); ?>" placeholder="Boşsa dış model kullanılır" style="width:100%;margin-top:6px;">

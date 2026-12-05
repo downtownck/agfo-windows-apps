@@ -83,21 +83,6 @@ $contexts = [
             <span class="ax-switch-text">Yalnız reasoning</span>
         </label>
 
-        <span class="ax-sep" aria-hidden="true"></span>
-
-        <div class="ax-field ax-fusion" id="ax-fusion-group">
-            <span class="ax-field-label">Fusion</span>
-            <select id="qs-fusion-mode" aria-label="OpenRouter Fusion modu">
-                <option value="off">Kapalı</option>
-                <option value="auto">Otomatik</option>
-                <option value="force">Her zaman</option>
-            </select>
-            <select id="qs-fusion-profile" aria-label="Fusion profili">
-                <?php if (function_exists('agfo_openrouter_get_fusion_profiles')): foreach (agfo_openrouter_get_fusion_profiles() as $fp_code => $fp): ?>
-                    <option value="<?php echo esc_attr($fp_code); ?>"><?php echo esc_html($fp['label'] ?? $fp_code); ?></option>
-                <?php endforeach; endif; ?>
-            </select>
-        </div>
 
     </div>
 
@@ -302,14 +287,12 @@ $contexts = [
                                 <div class="agfo-cfg-row"><span>Sağlayıcı</span><span id="cfg-provider">-</span></div>
                                 <div class="agfo-cfg-row"><span>Model</span><span id="cfg-model">-</span></div>
                                 <div class="agfo-cfg-row"><span>Reasoning</span><span id="cfg-reasoning">Kapalı</span></div>
-                                <div class="agfo-cfg-row"><span>Fusion</span><span id="cfg-fusion">Kapalı</span></div>
                             </div>
                             <div class="agfo-settings-card">
                                 <h5>Bu pencerede seçili</h5>
                                 <div class="agfo-cfg-row"><span>Sağlayıcı</span><span id="draft-provider">-</span></div>
                                 <div class="agfo-cfg-row"><span>Model</span><span id="draft-model">-</span></div>
                                 <div class="agfo-cfg-row"><span>Reasoning</span><span id="draft-reasoning">Kapalı</span></div>
-                                <div class="agfo-cfg-row"><span>Fusion</span><span id="draft-fusion">Kapalı</span></div>
                             </div>
                         </div>
                     </div>

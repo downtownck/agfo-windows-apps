@@ -56,9 +56,10 @@ if (!function_exists('agfo_rank_model')) {
     function agfo_rank_model(string $provider, string $model): int {
         $m = strtolower($model);
 
-        // NEW 17.20.0: FreeLLMAPI router modelleri (auto, auto:fast, auto:smart, fusion).
-        if ('freellmapi' === $provider && ('auto' === $m || 'fusion' === $m || 0 === strpos($m, 'auto:'))) {
-            return 'auto' === $m ? 99 : 97;
+        // NEW 17.20.0 / CHANGED 17.21.0: router ve Fusion buket modelleri (FreeLLMAPI, OpenRouter).
+        if (function_exists('agfo_router_model_info')) {
+            $router = agfo_router_model_info($provider, $model);
+            if (null !== $router) return (int) $router['score'];
         }
 
         /*
@@ -417,22 +418,102 @@ if (!function_exists('agfo_freellmapi_pin_router_models')) {
      * 'fusion' yalnizca sunucu listeliyorsa tutulur.
      */
     function agfo_freellmapi_pin_router_models(array $models): array {
+        return agfo_pin_router_models('freellmapi', $models);
+    }
+}
+
+// NEW 17.21.0: OpenRouter yonlendiricileri ve AGFO Fusion buketleri model olarak.
+if (!function_exists('agfo_openrouter_router_models')) {
+    function agfo_openrouter_router_models(): array {
+        $out = [];
+        $profiles = function_exists('agfo_openrouter_get_fusion_profiles') ? agfo_openrouter_get_fusion_profiles() : [];
+        $scores = ['balanced' => 97, 'critical_audit' => 97, 'research_max' => 97, 'economic' => 95, 'custom' => 94];
+        foreach ($profiles as $code => $p) {
+            $out['fusion:' . $code] = ['label' => (string) ($p['label'] ?? $code), 'score' => $scores[$code] ?? 94, 'free' => false];
+        }
+        $out += [
+            'openrouter/auto'        => ['label' => 'Auto Router', 'score' => 98, 'free' => false],
+            'openrouter/fusion'      => ['label' => 'OpenRouter Fusion', 'score' => 96, 'free' => false],
+            'openrouter/auto-beta'   => ['label' => 'Auto Router (Beta)', 'score' => 95, 'free' => false],
+            'openrouter/auto-code'   => ['label' => 'Auto Code', 'score' => 94, 'free' => false],
+            'openrouter/pareto-code' => ['label' => 'Pareto Code Router', 'score' => 93, 'free' => false],
+            'openrouter/free'        => ['label' => 'Free Models Router', 'score' => 90, 'free' => true],
+        ];
+        return (array) apply_filters('agfo_openrouter_router_models', $out);
+    }
+}
+
+if (!function_exists('agfo_router_model_info')) {
+    /**
+     * Router/buket modeli bilgisi; normal modelde null.
+     *
+     * @return array{label:string,score:int,free:bool}|null
+     */
+    function agfo_router_model_info(string $provider, string $model) {
+        $provider = strtolower(trim($provider));
+        $id       = strtolower(trim($model));
+        if ('' === $id) return null;
+        if ('freellmapi' === $provider) {
+            if (!agfo_freellmapi_is_router_model($id)) return null;
+            $labels = agfo_freellmapi_router_models();
+            return [
+                'label' => (string) ($labels[$id] ?? $model),
+                'score' => 'auto' === $id ? 99 : 97,
+                'free'  => true,
+            ];
+        }
+        if ('openrouter' === $provider) {
+            $list = agfo_openrouter_router_models();
+            if (isset($list[$id])) return $list[$id];
+            if (0 === strpos($id, 'fusion:')) return ['label' => $model, 'score' => 94, 'free' => false];
+        }
+        return null;
+    }
+}
+
+if (!function_exists('agfo_is_router_model')) {
+    function agfo_is_router_model(string $provider, string $model): bool {
+        return null !== agfo_router_model_info($provider, $model);
+    }
+}
+
+if (!function_exists('agfo_pin_router_models')) {
+    /**
+     * Router modellerini (yuksek puan once) listenin basina koyar; geri kalan siralama korunur.
+     * Tanimli router'lar her zaman eklenir; FreeLLMAPI'de digerleri sunucu listeliyorsa tutulur.
+     */
+    function agfo_pin_router_models(string $provider, array $models): array {
+        $provider = strtolower(trim($provider));
         $ids = [];
         foreach ($models as $m) {
             $id = is_array($m) ? (string) ($m['id'] ?? '') : (string) $m;
             $id = trim($id);
             if ('' !== $id) $ids[] = $id;
         }
-        $pinned = array_keys(agfo_freellmapi_router_models());
+        if ('freellmapi' === $provider) {
+            $defined = array_keys(agfo_freellmapi_router_models());
+        } elseif ('openrouter' === $provider) {
+            $defined = array_keys(agfo_openrouter_router_models());
+        } else {
+            return array_values(array_unique($ids));
+        }
+        $pinned = $defined;
         $rest   = [];
         foreach ($ids as $id) {
-            if (in_array(strtolower($id), $pinned, true)) continue;
-            if (agfo_freellmapi_is_router_model($id)) {
+            if (in_array(strtolower($id), $defined, true)) continue;
+            if (agfo_is_router_model($provider, $id)) {
                 $pinned[] = $id;
                 continue;
             }
             $rest[] = $id;
         }
+        $pinned = array_values(array_unique($pinned));
+        $order  = array_flip($pinned);
+        usort($pinned, function ($a, $b) use ($provider, $order) {
+            $sa = (int) (agfo_router_model_info($provider, $a)['score'] ?? 0);
+            $sb = (int) (agfo_router_model_info($provider, $b)['score'] ?? 0);
+            return $sa === $sb ? $order[$a] <=> $order[$b] : $sb <=> $sa;
+        });
         return array_values(array_unique(array_merge($pinned, $rest)));
     }
 }
@@ -2240,6 +2321,59 @@ if (!function_exists('agfo_openrouter_maybe_apply_fusion_tools')) {
             ]);
         }
 
+        return $body;
+    }
+}
+
+if (!function_exists('agfo_openrouter_apply_fusion_bouquet')) {
+    /**
+     * NEW 17.21.0: "fusion:<profil>" model kimligini gercek OpenRouter istegine cevirir.
+     * Dis model: Judge Model ayari, yoksa buketin ilk panel modeli. Fusion araci zorunlu cagrilir.
+     */
+    function agfo_openrouter_apply_fusion_bouquet(array $body): array {
+        $model = isset($body['model']) && is_string($body['model']) ? trim($body['model']) : '';
+        if (0 !== stripos($model, 'fusion:')) return $body;
+
+        $profiles = agfo_openrouter_get_fusion_profiles();
+        $profile  = sanitize_key(substr($model, 7));
+        if (!isset($profiles[$profile])) $profile = 'balanced';
+
+        $analysis = $profiles[$profile]['analysis_models'] ?? [];
+        $max_calls = (int) ($profiles[$profile]['max_tool_calls'] ?? 8);
+        if ('custom' === $profile) {
+            $analysis  = agfo_openrouter_parse_model_list(get_option('agfo_openrouter_fusion_analysis_models', ''));
+            $max_calls = (int) get_option('agfo_openrouter_fusion_max_tool_calls', $max_calls);
+        }
+        if (empty($analysis)) $analysis = $profiles['balanced']['analysis_models'];
+        $max_calls = max(1, min(16, $max_calls));
+
+        $judge = sanitize_text_field(trim((string) get_option('agfo_openrouter_fusion_judge_model', '')));
+        $parameters = [
+            'analysis_models' => array_values($analysis),
+            'max_tool_calls'  => $max_calls,
+        ];
+        if ('' !== $judge) $parameters['model'] = $judge;
+        $max_completion = (int) get_option('agfo_openrouter_fusion_max_completion_tokens', 0);
+        if ($max_completion > 0) $parameters['max_completion_tokens'] = min(128000, $max_completion);
+        $temp_raw = trim((string) get_option('agfo_openrouter_fusion_temperature', ''));
+        if ('' !== $temp_raw) $parameters['temperature'] = max(0, min(2, (float) $temp_raw));
+
+        $body['model'] = '' !== $judge ? $judge : (string) reset($analysis);
+        $tools = (isset($body['tools']) && is_array($body['tools'])) ? $body['tools'] : [];
+        $tools = array_values(array_filter($tools, function ($t) {
+            return !(is_array($t) && ($t['type'] ?? '') === 'openrouter:fusion');
+        }));
+        $tools[] = ['type' => 'openrouter:fusion', 'parameters' => $parameters];
+        $body['tools']       = $tools;
+        $body['tool_choice'] = 'required';
+
+        if (function_exists('agfo_ai_manager_log_transport')) {
+            agfo_ai_manager_log_transport('OPENROUTER_FUSION_BOUQUET', [
+                'profile'     => $profile,
+                'outer_model' => $body['model'],
+                'panel_count' => count($parameters['analysis_models']),
+            ]);
+        }
         return $body;
     }
 }

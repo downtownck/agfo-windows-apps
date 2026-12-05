@@ -406,6 +406,7 @@
                     ' data-sampling="'      + window.AGFO.escAttr(sampling) + '"' +
                     ' data-in-price="'      + window.AGFO.escAttr(inP !== null ? inP : '') + '"' +
                     ' data-out-price="'     + window.AGFO.escAttr(outP !== null ? outP : '') + '"' +
+                    ' data-router-label="'  + window.AGFO.escAttr(typeof m === 'string' ? '' : (m.router_label || '')) + '"' +
                     ' data-model-id="'      + window.AGFO.escAttr(id)    + '">' +
                     dot + ' ' + window.AGFO.escHtml(id.replace('models/', '')) + ' (' + window.AGFO.escHtml(info.join(' · ')) + ')' +
                     '</option>';
@@ -904,9 +905,7 @@
                 nonce: agfoConfig.nonce,
                 provider: provider,
                 model: model,
-                reasoning: reasoning,
-                fusion_mode: fusionMode,
-                fusion_profile: fusionProfile
+                reasoning: reasoning
             })
             .done(function (res) {
                 if (res && res.success) {
@@ -1066,6 +1065,7 @@
                 var tier = String($opt.data('tier') || '');
                 var score = String($opt.data('score') || '');
                 var probed = String($opt.data('probe-status')) === 'completed';
+                var routerLabel = String($opt.data('router-label') || ''); // NEW 17.21.0
                 var unusable = self.isUnusable($opt);
                 var isSel = id === selected;
                 var badges = self.badgesFor($opt).map(function (x) {
@@ -1077,7 +1077,7 @@
                     (unusable ? ' aria-disabled="true"' : '') +
                     ' data-index="' + idx + '" data-model="' + self.escAttr(id) + '">' +
                     '<span class="ax-radio" aria-hidden="true"></span>' +
-                    '<span class="ax-name" title="' + self.escAttr(id) + '">' + self.escHtml(id.replace('models/', '')) + (probed ? '<small>test edildi</small>' : '') + '</span>' +
+                    '<span class="ax-name" title="' + self.escAttr(id) + '">' + self.escHtml(id.replace('models/', '')) + (routerLabel ? '<small>' + self.escHtml(routerLabel) + '</small>' : (probed ? '<small>test edildi</small>' : '')) + '</span>' +
                     '<span class="ax-cell ax-col-ctx"><span class="ax-ctx"><span class="ax-ctx-dot" style="background:' + (ctxColor[ctx] || '#c9d1f6') + '"></span>' + self.escHtml(ctxLabel[ctx] || ctx) + '</span></span>' +
                     '<span class="ax-cell ax-col-price is-num">' + (price ? self.escHtml(price) : '<span class="ax-muted">—</span>') + '</span>' +
                     '<span class="ax-cell ax-col-speed">' + (speed ? self.escHtml(speed) : '<span class="ax-muted">—</span>') + '</span>' +

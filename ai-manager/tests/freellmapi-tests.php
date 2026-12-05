@@ -8,6 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) define( 'ABSPATH', sys_get_temp_dir() . '/' );
 $GLOBALS['FL_OPT'] = [];
 function get_option( $k, $d = false ) { return $GLOBALS['FL_OPT'][ $k ] ?? $d; }
 function apply_filters( $h, $v ) { return $v; }
+function sanitize_text_field( $s ) { return trim( (string) $s ); }
 function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) ); }
 
 // Load only the helpers and the registry from the real functions.php.
@@ -16,7 +17,7 @@ preg_match( '/if \(!function_exists\(\'agfo_freellmapi_base_url\'\)\) \{.*?\n\}\
 preg_match( '/if \(!function_exists\(\'agfo_freellmapi_normalize_url\'\)\) \{.*?\n\}\n/s', $src, $b );
 preg_match( '/function agfo_api_registry\(\)[^{]*\{.*?\n\}\n/s', $src, $c );
 $router = '';
-foreach ( [ 'agfo_freellmapi_router_models', 'agfo_freellmapi_is_router_model', 'agfo_freellmapi_pin_router_models' ] as $fn ) {
+foreach ( [ 'agfo_freellmapi_router_models', 'agfo_freellmapi_is_router_model', 'agfo_freellmapi_pin_router_models', 'agfo_openrouter_router_models', 'agfo_router_model_info', 'agfo_is_router_model', 'agfo_pin_router_models', 'agfo_openrouter_get_fusion_profiles', 'agfo_openrouter_parse_model_list', 'agfo_openrouter_apply_fusion_bouquet' ] as $fn ) {
     preg_match( '/if \(!function_exists\(\'' . $fn . '\'\)\) \{.*?\n\}\n/s', $src, $m );
     $router .= $m[0] ?? '';
 }
@@ -51,7 +52,6 @@ fl_ok( count( $pinned ) === count( array_unique( $pinned ) ) && end( $pinned ) =
 if ( ! function_exists( 'wp_parse_url' ) ) { function wp_parse_url( $u, $c = -1 ) { return parse_url( $u, $c ); } }
 if ( ! function_exists( 'add_action' ) ) { function add_action() {} function add_filter() {} }
 if ( ! function_exists( 'update_option' ) ) { function update_option( $k, $v ) { $GLOBALS['FL_OPT'][ $k ] = $v; return true; } function delete_option( $k ) { unset( $GLOBALS['FL_OPT'][ $k ] ); } }
-if ( ! function_exists( 'sanitize_text_field' ) ) { function sanitize_text_field( $s ) { return trim( (string) $s ); } }
 require_once dirname( __DIR__ ) . '/includes/core/class-request-guard.php';
 $err = json_encode( [ 'error' => [ 'message' => 'The model `auto` does not exist', 'code' => 'model_not_found' ] ] );
 $o = AGFO_AIM_Request_Guard::learn( 'freellmapi', 'auto', 404, $err, [ 'model' => 'auto' ] );
@@ -60,6 +60,23 @@ fl_ok( 'auto' === AGFO_AIM_Request_Guard::fallback_model( 'freellmapi', 'claude-
 fl_ok( '' === AGFO_AIM_Request_Guard::fallback_model( 'freellmapi', 'auto' ), 'F17 auto has no further fallback' );
 AGFO_AIM_Request_Guard::remember_route( 'freellmapi', 'auto:smart', 'unavailable', 'x' );
 fl_ok( '' === AGFO_AIM_Request_Guard::learned_route( 'freellmapi', 'auto:smart' ), 'F18 router route never stored' );
+
+
+// 17.21.0 — OpenRouter routers and Fusion bouquets as models
+$or = agfo_pin_router_models( 'openrouter', [ 'anthropic/claude-x', 'openrouter/bodybuilder', 'openai/gpt-y' ] );
+fl_ok( $or[0] === 'openrouter/auto' && in_array( 'fusion:balanced', $or, true ) && in_array( 'fusion:critical_audit', $or, true ) && in_array( 'openrouter/free', $or, true ), 'F19 OpenRouter routers + all bouquets pinned' );
+fl_ok( array_search( 'anthropic/claude-x', $or ) > array_search( 'openrouter/free', $or ) && ! agfo_is_router_model( 'openrouter', 'openrouter/bodybuilder' ), 'F20 normal models after routers; bodybuilder not a router' );
+$info = agfo_router_model_info( 'openrouter', 'openrouter/free' );
+fl_ok( $info && $info['free'] && ! agfo_router_model_info( 'openrouter', 'fusion:balanced' )['free'], 'F21 free flag only for openrouter/free' );
+fl_ok( null === agfo_router_model_info( 'openai', 'openrouter/auto' ), 'F22 other providers untouched' );
+$b = agfo_openrouter_apply_fusion_bouquet( [ 'model' => 'fusion:critical_audit', 'messages' => [ [ 'role' => 'user', 'content' => 'x' ] ], 'tools' => [ [ 'type' => 'openrouter:fusion', 'parameters' => [] ] ] ] );
+fl_ok( $b['model'] === '~anthropic/claude-opus-latest' && count( $b['tools'] ) === 1 && $b['tools'][0]['parameters']['max_tool_calls'] === 10 && $b['tool_choice'] === 'required', 'F23 bouquet -> real model + forced fusion tool' );
+fl_ok( count( $b['tools'][0]['parameters']['analysis_models'] ) === 4, 'F24 bouquet panel models' );
+$GLOBALS['FL_OPT']['agfo_openrouter_fusion_judge_model'] = 'openai/gpt-judge';
+$b = agfo_openrouter_apply_fusion_bouquet( [ 'model' => 'fusion:nope', 'messages' => [] ] );
+fl_ok( $b['model'] === 'openai/gpt-judge' && $b['tools'][0]['parameters']['model'] === 'openai/gpt-judge' && $b['tools'][0]['parameters']['max_tool_calls'] === 8, 'F25 judge model used; unknown profile -> balanced' );
+$plain = [ 'model' => 'openai/gpt-y', 'messages' => [] ];
+fl_ok( agfo_openrouter_apply_fusion_bouquet( $plain ) === $plain, 'F26 normal model untouched' );
 
 echo "$pass pass / $fail fail\n";
 exit( $fail ? 1 : 0 );

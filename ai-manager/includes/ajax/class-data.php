@@ -142,9 +142,9 @@ class AGFO_AIM_Ajax_Data {
         $raw_count      = count($model_list);
         $filtered       = agfo_clean_model_list($model_list);
         sort($filtered);
-        // NEW 17.20.0: FreeLLMAPI router modelleri (auto, auto:fast, auto:smart) her zaman listede ve en basta.
-        if ('freellmapi' === $provider_code && function_exists('agfo_freellmapi_pin_router_models')) {
-            $filtered = agfo_freellmapi_pin_router_models($filtered);
+        // NEW 17.20.0 / CHANGED 17.21.0: router ve Fusion buket modelleri (FreeLLMAPI, OpenRouter) her zaman listede ve en basta.
+        if (in_array($provider_code, ['freellmapi', 'openrouter'], true) && function_exists('agfo_pin_router_models')) {
+            $filtered = agfo_pin_router_models($provider_code, $filtered);
         }
         $filtered_count = max(0, $raw_count - count($filtered));
         $final_count    = count($filtered);
@@ -912,13 +912,16 @@ private static function get_models_for_provider(string $provider, array $args = 
                 : 'D';
         }
 
-        // NEW 17.20.0: FreeLLMAPI router modelleri (auto …) ucretsiz ve yedekli; en ustte, gizlenmez.
-        $is_router = ('freellmapi' === $provider && function_exists('agfo_freellmapi_is_router_model') && agfo_freellmapi_is_router_model($id));
+        // NEW 17.20.0 / CHANGED 17.21.0: router ve Fusion buket modelleri en ustte, gizlenmez.
+        $router    = function_exists('agfo_router_model_info') ? agfo_router_model_info($provider, $id) : null;
+        $is_router = (null !== $router);
         if ($is_router) {
-            $rank_score  = ('auto' === strtolower($id)) ? 99 : 97;
-            $tier        = 'S';
-            $input_price = 0.0;
-            $price_label = 'Free';
+            $rank_score = (int) $router['score'];
+            $tier       = 'S';
+            if (!empty($router['free'])) {
+                $input_price = 0.0;
+                $price_label = 'Free';
+            }
         }
 
         // ── 70 ALTI GİZLE ──
@@ -948,13 +951,14 @@ private static function get_models_for_provider(string $provider, array $args = 
             }
         }
 
-        if ($is_router) {
+        if ($is_router && !empty($router['free'])) {
             $in_price  = 0.0;
             $out_price = 0.0;
         }
 
         $normalized[] = array_merge([
-            'pinned'      => $is_router ? (('auto' === strtolower($id)) ? 2 : 1) : 0, // NEW 17.20.0
+            'pinned'      => $is_router ? (int) $router['score'] : 0, // NEW 17.20.0
+            'router_label'=> $is_router ? (string) $router['label'] : '', // NEW 17.21.0
             'id'          => $id,
             'name'        => $id,
             'context'     => $context,

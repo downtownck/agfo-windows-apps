@@ -35,7 +35,24 @@ if ( ! class_exists( 'AGFO_AIM_Installer' ) ) {
             }
 
             self::schedule_events();
+            self::migrate_fusion_to_model();
             update_option( self::UPGRADE_OPTION, defined( 'AGFO_AIM_VERSION' ) ? AGFO_AIM_VERSION : '', false );
+        }
+
+        /**
+         * NEW 17.21.0: Ust cubuktaki Fusion modu kaldirildi; Fusion artik "fusion:<profil>" modelidir.
+         * Acik bir Fusion modu, OpenRouter seciliyse ayni buket modeline tasinir ve kapatilir.
+         */
+        public static function migrate_fusion_to_model(): void {
+            $mode = sanitize_key( (string) get_option( 'agfo_openrouter_fusion_mode', 'off' ) );
+            if ( 'off' === $mode || '' === $mode ) {
+                return;
+            }
+            $profile = sanitize_key( (string) get_option( 'agfo_openrouter_fusion_profile', 'balanced' ) );
+            if ( 'openrouter' === sanitize_key( (string) get_option( 'agfo_selected_provider', '' ) ) && '' !== $profile ) {
+                update_option( 'agfo_global_preferred_model', 'fusion:' . $profile );
+            }
+            update_option( 'agfo_openrouter_fusion_mode', 'off' );
         }
 
         public static function deactivate(): void {

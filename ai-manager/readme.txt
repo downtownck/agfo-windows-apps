@@ -3,7 +3,7 @@ Contributors: agfocert
 Tags: ai, image-generation, featured-image, music-generation, tts, gemini, wordpress
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 17.20.0
+Stable tag: 17.21.0
 License: GPL-2.0-or-later
 
 Central AI provider, capability, persistent job, private asset and budget management for the AGFO ecosystem.
@@ -33,6 +33,11 @@ Existing public agfo_* APIs, AJAX action names, option keys and data/data.json r
 5. Verify the storage directory is outside the web root and writable.
 
 == Changelog ==
+
+= 17.21.0 =
+* OpenRouter yönlendiricileri model listesinde: openrouter/auto, auto-beta, auto-code, pareto-code, free, fusion — en üstte.
+* Fusion buketleri model oldu: fusion:economic, fusion:balanced, fusion:critical_audit, fusion:research_max, fusion:custom. Seçilen buket istekte gerçek modele ve zorunlu Fusion aracına çevrilir (dış model: Judge Model, yoksa buketin ilk panel modeli).
+* AI Kontrol Merkezi üst çubuğundaki Fusion modu/profili kaldırıldı. Açık bir Fusion modu, OpenRouter seçiliyse aynı buket modeline taşınır.
 
 = 17.20.0 =
 * FreeLLMAPI auto desteği: auto, auto:fast, auto:smart model listesinde her zaman en üstte ve önerilen seçim (ücretsiz, S). FreeLLMAPI seçili ve model boşsa auto kullanılır.

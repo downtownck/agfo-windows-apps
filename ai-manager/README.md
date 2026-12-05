@@ -2,10 +2,14 @@
 
 AGFO ekosisteminin merkezi AI sağlayıcı, model, yetenek, iş kuyruğu, medya ve maliyet yönetim katmanıdır.
 
-**Version:** 17.20.0  
+**Version:** 17.21.0  
 **Requires WordPress:** 6.0+  
 **Requires PHP:** 7.4+
 
+
+## 17.21.0 — OpenRouter yönlendiricileri ve Fusion buketleri model olarak
+
+OpenRouter model listesinin başında `openrouter/auto`, `openrouter/auto-beta`, `openrouter/auto-code`, `openrouter/pareto-code`, `openrouter/free`, `openrouter/fusion` ve AGFO Fusion buketleri (`fusion:economic`, `fusion:balanced`, `fusion:critical_audit`, `fusion:research_max`, `fusion:custom`) yer alır. Buket modeli istekte gerçek modele ve zorunlu `openrouter:fusion` aracına çevrilir; dış model Judge Model ayarı, yoksa buketin ilk panel modelidir. Üst çubuktaki Fusion modu/profili kaldırıldı; açık mod, OpenRouter seçiliyse buket modeline taşınır.
 
 ## 17.20.0 — FreeLLMAPI auto desteği
 
