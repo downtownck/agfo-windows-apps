@@ -164,6 +164,17 @@ public static function register_hooks(): void {
             }
         }
 
+        // NEW 17.17.0: FreeLLMAPI sunucu adresi.
+        if ( isset( $_POST['agfo_freellmapi_base_url'] ) ) {
+            $fl = trim( sanitize_text_field( wp_unslash( $_POST['agfo_freellmapi_base_url'] ) ) );
+            if ( '' === $fl ) {
+                delete_option( 'agfo_freellmapi_base_url' );
+            } elseif ( function_exists( 'agfo_freellmapi_normalize_url' ) ) {
+                $fl = esc_url_raw( agfo_freellmapi_normalize_url( $fl ), [ 'http', 'https' ] );
+                if ( '' !== $fl ) update_option( 'agfo_freellmapi_base_url', $fl );
+            }
+        }
+
         if ( isset( $_POST['agfo_delete_key'] ) ) {
             $code = sanitize_text_field( $_POST['agfo_delete_key'] );
             delete_option( 'agfo_' . $code . '_api_key' );
@@ -292,6 +303,15 @@ public static function register_hooks(): void {
                                             value="<?php echo esc_attr( $code ); ?>"
                                             class="button button-secondary"
                                             onclick="return confirm('Silmek istediğinize emin misiniz?')">Sil</button>
+                                <?php endif; ?>
+                                <?php if ( 'freellmapi' === $code ) : // NEW 17.17.0
+                                    $fl_locked = defined( 'AGFO_FREELLMAPI_URL' ) && '' !== trim( (string) AGFO_FREELLMAPI_URL ); ?>
+                                    <br><input type="text"
+                                           name="agfo_freellmapi_base_url"
+                                           class="regular-text" style="margin-top:6px;"
+                                           value="<?php echo esc_attr( $fl_locked ? agfo_freellmapi_base_url() : (string) get_option( 'agfo_freellmapi_base_url', '' ) ); ?>"
+                                           placeholder="Sunucu adresi: http://127.0.0.1:3001/v1"
+                                           <?php disabled( $fl_locked ); ?>>
                                 <?php endif; ?>
                             </td>
                         </tr>

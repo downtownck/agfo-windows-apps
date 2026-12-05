@@ -293,7 +293,7 @@ class AGFO_AI_Spec_Class {
         $lines[] = "  Headers: x-api-key + anthropic-version (already resolved in \$ai['auth'])";
         $lines[] = "  Response path: content[] - join every block whose type is text (skip thinking blocks; Claude may send them first)";
         $lines[] = "";
-        $lines[] = "OPENAI-COMPATIBLE (openai, openrouter, groq, deepseek, deepinfra, llama_together):";
+        $lines[] = "OPENAI-COMPATIBLE (openai, openrouter, groq, deepseek, deepinfra, llama_together, nvidia, freellmapi):";
         $lines[] = "  Body: { model, messages, temperature }";
         $lines[] = "  Token limit field:";
         $lines[] = "    - If \$ai['uses_max_completion_tokens'] is true → use max_completion_tokens";

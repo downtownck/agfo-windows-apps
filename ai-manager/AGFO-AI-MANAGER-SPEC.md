@@ -45,6 +45,7 @@ Bağımlı eklenti (agfo-poem-translator, agfo-brcgs-report-studio, ...)
 | `deepinfra` | DeepInfra | llm | `api.deepinfra.com/v1/openai/chat/completions` | Bearer | chat |
 | `llama_together` | Together.ai | llm | `api.together.xyz/v1/chat/completions` | Bearer | chat |
 | `nvidia` | NVIDIA NIM | llm | `integrate.api.nvidia.com/v1/chat/completions` | Bearer (`nvapi-…`) | chat |
+| `freellmapi` | FreeLLMAPI | llm | `{ayar}/v1/chat/completions` (varsayılan `127.0.0.1:3001`; `AGFO_FREELLMAPI_URL`) | Bearer (`freellmapi-…`) | chat |
 | `minimax` | MiniMax | llm | `api.minimax.io/v1/chat/completions` · T2A: `/v1/t2a_v2` · sesler: `/v1/get_voice` | Bearer | chat, speech_synthesize, music_generate, image_generate |
 | `elevenlabs` | ElevenLabs | **media** | `…/v1/text-to-speech/{voice}` | `xi-api-key: {key}` | speech_synthesize, music_generate |
 | `fal` | fal.ai | **media** | `queue.fal.run/{model}` | `Authorization: Key {key}` | music_generate, audio_transform, image_generate |

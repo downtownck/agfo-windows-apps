@@ -1,3 +1,26 @@
+Tarih: 2026-12-05
+Eski Versiyon: 17.18.3
+Yeni Versiyon: 17.19.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php; includes/functions.php; includes/class-model-intelligence.php; includes/AGFO-AI-Spec-Class.php; includes/ajax/class-data.php; admin/class-admin.php; AGFO-AI-MANAGER-SPEC.md; tests/freellmapi-tests.php (yeni); tests/content-translate-tests.php; tests/editor-api-tests.php; readme.txt; revision.txt; revision.json
+
+Özet: FreeLLMAPI sağlayıcısı eklendi; GitHub deposu canlı 17.18.3 ile eşitlendi.
+
+Yapılanlar:
+- Registry: 'freellmapi' (llm, chat, Bearer). Adres agfo_freellmapi_base_url(): AGFO_FREELLMAPI_URL > agfo_freellmapi_base_url ayarı > http://127.0.0.1:3001/v1; şema ve /v1 otomatik tamamlanır.
+- Ayarlar: FreeLLMAPI satırında sunucu adresi alanı.
+- Zaman aşımı 90 sn (çağrı ve chat test), model zekâ probu 75 sn; OpenAI-uyumlu prob listesine eklendi.
+- Varsayılan chat modeli "auto".
+- 17.17.0'dan beri eski kalan testler (çeviri bütçesi 12.000 tavanı, Türkçe oranı, v2.2 çerçeve promptu, süre) güncellendi; CI sürüm yayını bu testlere bağlı.
+
+Geriye Uyumluluk: Tam.
+
+Migration: Gerekmiyor.
+
+Doğrulama: php -l tüm dosyalar; tüm tests/*-tests.php (freellmapi-tests 9/9 dahil).
+
+====================================================================================================
+
 Tarih: 2026-12-04
 Eski Versiyon: 17.18.2
 Yeni Versiyon: 17.18.3

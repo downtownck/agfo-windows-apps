@@ -358,8 +358,36 @@ function agfo_read_context_tags(): array {
     return agfo_read_data_section('context_tags');
 }
 
+/* ── FreeLLMAPI ADRESI (NEW 17.17.0) ─────────────────────── */
+if (!function_exists('agfo_freellmapi_base_url')) {
+    /**
+     * FreeLLMAPI sunucusunun /v1 taban adresi (sonda / yok).
+     * Sira: wp-config AGFO_FREELLMAPI_URL > ayar > http://127.0.0.1:3001/v1
+     */
+    function agfo_freellmapi_base_url(): string {
+        $raw = (defined('AGFO_FREELLMAPI_URL') && '' !== trim((string) AGFO_FREELLMAPI_URL))
+            ? (string) AGFO_FREELLMAPI_URL
+            : (string) get_option('agfo_freellmapi_base_url', '');
+        return agfo_freellmapi_normalize_url($raw);
+    }
+}
+
+if (!function_exists('agfo_freellmapi_normalize_url')) {
+    function agfo_freellmapi_normalize_url(string $raw): string {
+        $raw = trim($raw);
+        if ('' === $raw) return 'http://127.0.0.1:3001/v1';
+        if (!preg_match('#^https?://#i', $raw)) $raw = 'http://' . $raw;
+        $raw = rtrim($raw, '/');
+        $raw = preg_replace('#/(chat/completions|models)$#i', '', $raw);
+        if (!preg_match('#/v1$#i', $raw)) $raw .= '/v1';
+        return $raw;
+    }
+}
+
 /* ── API REGISTRY ───────────────────────────────────────── */
 function agfo_api_registry(): array {
+    // NEW 17.17.0: FreeLLMAPI adresi ayardan gelir (yardimci yoksa varsayilan).
+    $fl_base = function_exists('agfo_freellmapi_base_url') ? agfo_freellmapi_base_url() : 'http://127.0.0.1:3001/v1';
     return [
         'openai'         => [
             'label'    => 'OpenAI',
@@ -445,6 +473,20 @@ function agfo_api_registry(): array {
             'auth'     => ['Authorization' => 'Bearer {key}'],
             'type'     => 'llm',
             'capabilities' => ['chat'],
+        ],
+        // NEW 17.17.0: FreeLLMAPI (freellmapi.co) — kendi sunucunda calisan, OpenAI-uyumlu
+        // ucretsiz model yonlendiricisi. Adres sabit degil: Ayarlar > FreeLLMAPI adresi
+        // (agfo_freellmapi_base_url) ya da wp-config'te AGFO_FREELLMAPI_URL. Anahtar
+        // "freellmapi-..." ile baslayan birlesik anahtardir. "auto" modeli router'a birakir.
+        'freellmapi'     => [
+            'label'          => 'FreeLLMAPI',
+            'url'            => $fl_base . '/models',
+            'chat_url'       => $fl_base . '/chat/completions',
+            'auth'           => ['Authorization' => 'Bearer {key}'],
+            'type'           => 'llm',
+            'capabilities'   => ['chat'],
+            'self_hosted'    => true,
+            'default_models' => [ 'chat' => 'auto' ],
         ],
         // CHANGED 16.6.0: fal.ai — kuyruk tabanli medya saglayicisi.
         // 'type' KASITLA 'llm' DEGIL: model yenileme, chat saglayici secici ve
@@ -855,7 +897,7 @@ function agfo_api_post(string $url, array $headers, $body, array $options = []):
     $provider_code = isset($options['provider_code']) ? sanitize_key((string) $options['provider_code']) : '';
     $temperature_retry_used = false;
     // CHANGED 16.1.0: NVIDIA NIM kuyruklu calisir; cagiran timeout belirtmediyse nvidia icin varsayilan 120sn.
-    $default_timeout = ($provider_code === 'nvidia') ? 120 : 60;
+    $default_timeout = ($provider_code === 'nvidia') ? 120 : (($provider_code === 'freellmapi') ? 90 : 60); // CHANGED 17.17.0: FreeLLMAPI ucretsiz saglayicilar arasinda yeniden dener
     $timeout       = isset($options['timeout']) ? max(5, min(180, (int) $options['timeout'])) : $default_timeout;
     // CHANGED 16.2.0: opsiyonel gercek-zamanli asama bildirimi (async job / progress bar icin).
     $progress = (isset($options['progress']) && is_callable($options['progress'])) ? $options['progress'] : null;

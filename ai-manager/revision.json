@@ -1,6 +1,22 @@
 {
-  "current_version": "17.13.0",
+  "current_version": "17.19.0",
   "releases": [
+    {
+      "version": "17.19.0",
+      "date": "2026-12-05",
+      "type": "MINOR",
+      "summary": "FreeLLMAPI sağlayıcısı (kendi sunucunda OpenAI-uyumlu ücretsiz model yönlendiricisi; adres ayarlanabilir). Depo canlı 17.18.3 ile eşitlendi.",
+      "files": [
+        "agfo-ai-manager.php",
+        "includes/functions.php",
+        "includes/class-model-intelligence.php",
+        "includes/AGFO-AI-Spec-Class.php",
+        "includes/ajax/class-data.php",
+        "admin/class-admin.php",
+        "AGFO-AI-MANAGER-SPEC.md",
+        "tests/freellmapi-tests.php"
+      ]
+    },
     {
       "version": "17.13.0",
       "date": "2026-10-20",

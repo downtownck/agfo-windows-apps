@@ -645,7 +645,7 @@ class AGFO_AIM_Ajax_Data {
         $response = agfo_api_post($chat_url, $headers, wp_json_encode($body), [
             'provider_code' => $provider_code,
             'model'         => $model,
-            'timeout'       => ($provider_code === 'nvidia') ? 150 : 60,
+            'timeout'       => ($provider_code === 'nvidia') ? 150 : (($provider_code === 'freellmapi') ? 90 : 60), // CHANGED 17.19.0
             'source'        => 'agfo_chat_test',
             'progress'      => self::$dispatch_progress, // CHANGED 16.2.0
         ]);

@@ -267,7 +267,7 @@ class AGFO_AIM_Model_Intelligence {
         if ( $with_temp ) $headers['X-AGFO-Temperature-Probe'] = '1';
         foreach ( (array) ( $info['auth'] ?? array() ) as $hk => $hv ) $headers[ $hk ] = str_replace( '{key}', $key, $hv );
 
-        if ( in_array( $provider, array( 'openai', 'openrouter', 'groq', 'deepseek', 'deepinfra', 'llama_together', 'together', 'nvidia' ), true ) ) { // CHANGED 16.1.0: nvidia eklendi (OpenAI-uyumlu govde)
+        if ( in_array( $provider, array( 'openai', 'openrouter', 'groq', 'deepseek', 'deepinfra', 'llama_together', 'together', 'nvidia', 'freellmapi' ), true ) ) { // CHANGED 17.17.0: freellmapi; CHANGED 16.1.0: nvidia eklendi (OpenAI-uyumlu govde)
             $body = array( 'model' => $model, 'messages' => array( array( 'role' => 'user', 'content' => 'Reply exactly: OK' ) ) );
             // CHANGED 17.0.0: reasoning models need room to think before answering; 8 tokens produced false "chat ✗".
             $probe_reasoning = in_array( $provider, array( 'openai', 'openrouter' ), true ) && function_exists( 'agfo_openai_model_is_reasoning' ) && agfo_openai_model_is_reasoning( preg_replace( '#^[^/]+/#', '', $model ) );
@@ -285,7 +285,7 @@ class AGFO_AIM_Model_Intelligence {
             return array( 'ok' => false, 'message' => 'Provider probe desteklenmiyor: ' . $provider );
         }
 
-        $probe_timeout = ( $provider === 'nvidia' ) ? 75 : 45; // CHANGED 16.1.0: NIM kuyrugu icin genis pay
+        $probe_timeout = ( $provider === 'nvidia' || $provider === 'freellmapi' ) ? 75 : 45; // CHANGED 17.17.0: freellmapi // CHANGED 16.1.0: NIM kuyrugu icin genis pay
         $runner = function() use ( $url, $headers, $body, $probe_timeout ) {
             return wp_remote_post( $url, array( 'timeout' => $probe_timeout, 'sslverify' => true, 'headers' => $headers, 'body' => wp_json_encode( $body ) ) );
         };
