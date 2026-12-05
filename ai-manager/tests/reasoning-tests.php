@@ -38,7 +38,7 @@ rt_ok( RT_T::looks_like_topic( 'BRCGS Agents and Brokers Certification Service',
 rt_ok( RT_T::looks_like_topic( '<h2>IFS HPC belgelendirmesi</h2>', 3 ), 'R13 single heading is a topic' );
 rt_ok( ! RT_T::looks_like_topic( 'AGFO 2016 yılından beri belgelendirme yapar.', 6 ), 'R14 a sentence is not a topic' );
 rt_ok( ! RT_T::looks_like_topic( '<p>Kısa bir.</p><p>İki paragraf</p>', 4 ), 'R15 two blocks are not a topic' );
-rt_ok( ! RT_T::looks_like_topic( str_repeat( 'kelime ', 13 ), 13 ), 'R16 more than 12 words is not a topic' );
+rt_ok( ! RT_T::looks_like_topic( str_repeat( 'kelime ', 13 ), 13 ) && ! RT_T::looks_like_topic( 'Merhaba', 1 ), 'R16 more than 12 or fewer than 3 words is not a topic' );
 
 echo "$pass pass / $fail fail\n";
 exit( $fail ? 1 : 0 );

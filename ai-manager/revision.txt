@@ -7,7 +7,7 @@ Değişen Dosyalar: agfo-ai-manager.php; includes/content/class-content-transfor
 Özet: Kısa başlık/konu brief olarak işlenir; düşünen modellerin yanıta karışan düşünme metni temizlenir.
 
 Yapılanlar:
-- looks_like_topic(): ≤12 kelime, tek blok, cümle noktalaması yok → brief (500–900 kelime, 4000 token).
+- looks_like_topic(): 3–12 kelime, tek blok, cümle noktalaması yok → brief (500–900 kelime, 4000 token).
 - strip_reasoning(): <think>/<thinking>/<reasoning> blokları, tek başına </think> öncesi, gpt-oss final kanalı.
 - looks_like_reasoning() + call_model: etiketsiz düşünme metninde tek tekrar (yalnız sonuç kuralı, 1,5× token); ikinci kez agfo_content_reasoning_only hatası.
 - Request Guard strip_think_response(): tüm chat yanıtlarında aynı temizlik.

@@ -738,7 +738,7 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
          * no sentence punctuation. Editing it in place would return it unchanged.
          */
         public static function looks_like_topic( string $html, int $words ): bool {
-            if ( $words < 1 || $words > 12 ) {
+            if ( $words < 3 || $words > 12 ) {
                 return false;
             }
             if ( preg_match_all( '#<(p|li|h[1-6]|div|tr|br)\b#i', $html ) > 1 ) {
