@@ -102,7 +102,7 @@ $sent = $GLOBALS['AGFO_T']['SENT'][0] ?? [];
 agfo_aim_test_ct_check( 'T2 translation uses the routed model', is_array( $r ) && ( $sent['body']['model'] ?? '' ) === 'gpt-4.1-mini' && ( $r['model'] ?? '' ) === 'gpt-4.1-mini', json_encode( $sent['body']['model'] ?? null ) );
 agfo_aim_test_ct_check( 'T3 result flags translation_route', is_array( $r ) && ! empty( $r['translation'] ) && ! empty( $r['translation_route'] ) && empty( $r['truncated'] ) );
 agfo_aim_test_ct_check( 'T4 translation timeout is 120 s', (int) ( $sent['args']['timeout'] ?? 0 ) === 120 );
-agfo_aim_test_ct_check( 'T5 target language reaches the system prompt', strpos( wp_json_encode( $sent['body'] ?? [] ), 'Target language: English' ) !== false );
+agfo_aim_test_ct_check( 'T5 target language reaches the system prompt', strpos( wp_json_encode( $sent['body'] ?? [] ), 'English' ) !== false );
 
 // T6: no usable route → default model, no route flag.
 $GLOBALS['AGFO_T']['TRANSLATION'] = false;
@@ -122,17 +122,17 @@ $GLOBALS['AGFO_T']['TRANSLATION'] = $routed;
 $GLOBALS['AGFO_T']['SENT'] = [];
 $r = AGFO_AIM_Content_Transformer::transform( '<p>Merhaba</p>', [ 'template' => 'rewrite_balanced' ] );
 $sent = $GLOBALS['AGFO_T']['SENT'][0] ?? [];
-agfo_aim_test_ct_check( 'T8 rewrite keeps the default model and 45 s timeout', ( $sent['body']['model'] ?? '' ) === 'gpt-5.6' && (int) ( $sent['args']['timeout'] ?? 0 ) === 45 && empty( $r['translation'] ) );
+agfo_aim_test_ct_check( 'T8 rewrite keeps the default model and 60 s timeout', ( $sent['body']['model'] ?? '' ) === 'gpt-5.6' && (int) ( $sent['args']['timeout'] ?? 0 ) === 60 && empty( $r['translation'] ) );
 
-// T9-T10: output budget scales with the source and stays within 8000.
+// T9-T10: output budget scales with the source and stays within 12000 (17.17.0 Turkish sizing).
 $m = new ReflectionMethod( 'AGFO_AIM_Content_Transformer', 'recommended_output_tokens' );
 $m->setAccessible( true );
 $small = $m->invoke( null, 'translate_polish', 100, false, false );
 $mid   = $m->invoke( null, 'translate_polish', 2000, false, false );
 $huge  = $m->invoke( null, 'translate_polish', 9000, false, false );
-agfo_aim_test_ct_check( 'T9 translation budget scales (1200 / 4800)', $small === 1200 && $mid === 4800, "$small / $mid" );
-agfo_aim_test_ct_check( 'T10 translation budget capped at 8000', $huge === 8000 );
-agfo_aim_test_ct_check( 'T11 summarize budget unchanged', $m->invoke( null, 'summarize', 2000, false, false ) === 2600 );
+agfo_aim_test_ct_check( 'T9 translation budget scales (1200 / 8500)', $small === 1200 && $mid === 8500, "$small / $mid" );
+agfo_aim_test_ct_check( 'T10 translation budget capped at 12000', $huge === 12000 );
+agfo_aim_test_ct_check( 'T11 summarize budget (Turkish ratio)', $m->invoke( null, 'summarize', 2000, false, false ) === 2200 );
 
 // T12: truncation is reported for OpenAI, Claude and Gemini stop reasons.
 $t = new ReflectionMethod( 'AGFO_AIM_Content_Transformer', 'is_truncated' );

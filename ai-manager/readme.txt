@@ -3,7 +3,7 @@ Contributors: agfocert
 Tags: ai, image-generation, featured-image, music-generation, tts, gemini, wordpress
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 17.16.0
+Stable tag: 17.18.3
 License: GPL-2.0-or-later
 
 Central AI provider, capability, persistent job, private asset and budget management for the AGFO ecosystem.
@@ -33,6 +33,9 @@ Existing public agfo_* APIs, AJAX action names, option keys and data/data.json r
 5. Verify the storage directory is outside the web root and writable.
 
 == Changelog ==
+
+= 17.18.3 =
+* Claude yanitinda metinden once gelen thinking bloklari artik bos sonuc sayilmiyor (Content Studio, AI Editor API, AI testleri, bagli eklenti kurallari).
 
 = 16.17.6 =
 * Added explicit structured output language control for AGFO Academy Course Content.

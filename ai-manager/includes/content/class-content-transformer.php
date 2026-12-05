@@ -52,12 +52,18 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
             $action = sanitize_key( wp_unslash( $_POST['agfo_content_prompt_action'] ) );
             if ( 'reset' === $action ) {
                 AGFO_AIM_Content_Prompt_Library::reset();
+                if ( class_exists( 'AGFO_AIM_Content_Workshop' ) ) {
+                    AGFO_AIM_Content_Workshop::reset();
+                }
                 add_settings_error( 'agfo_content_prompts', 'reset', 'İçerik promptları varsayılanlara döndürüldü.', 'updated' );
                 return;
             }
 
             $posted = isset( $_POST['prompts'] ) && is_array( $_POST['prompts'] ) ? $_POST['prompts'] : [];
             AGFO_AIM_Content_Prompt_Library::save_overrides( $posted );
+            if ( class_exists( 'AGFO_AIM_Content_Workshop' ) ) {
+                AGFO_AIM_Content_Workshop::save_overrides( $_POST['workshop'] ?? [] ); // phpcs:ignore WordPress.Security -- sanitized inside.
+            }
             add_settings_error( 'agfo_content_prompts', 'saved', 'İçerik promptları kaydedildi.', 'updated' );
         }
 
@@ -91,12 +97,13 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
                                     Prompt
                                     <textarea name="prompts[<?php echo esc_attr( $key ); ?>][prompt]" rows="9"><?php echo esc_textarea( $row['prompt'] ); ?></textarea>
                                 </label>
-                                <?php if ( $row['prompt'] !== $defaults[ $key ]['prompt'] || $row['label'] !== $defaults[ $key ]['label'] ) : ?>
+                                <?php if ( ! empty( $row['customized'] ) || $row['label'] !== $defaults[ $key ]['label'] ) : ?>
                                     <small>Bu şablon özelleştirilmiş.</small>
                                 <?php endif; ?>
                             </section>
                         <?php endforeach; ?>
                     </div>
+                    <?php do_action( 'agfo_aim_content_prompts_after_cards' ); ?>
                     <p class="submit">
                         <button type="submit" class="button button-primary">Promptları Kaydet</button>
                         <button type="submit" class="button" name="agfo_content_prompt_action" value="reset" onclick="return confirm('Tüm içerik promptları varsayılanlara dönsün mü?');">Tümünü Sıfırla</button>
@@ -225,6 +232,25 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
                 $page_context = AGFO_AIM_Content_Context::build( $post_id, $current_title );
             }
 
+            // CHANGED 17.17.0: v2.2 library — task inside the shared frame; the Academy template keeps the page-context flow.
+            $frame_mode = empty( $template['legacy'] );
+            if ( $frame_mode ) {
+                $system = AGFO_AIM_Content_Prompt_Library::build_system( [
+                    'template_id'  => $template_id,
+                    'prompt'       => (string) $template['prompt'],
+                    'language'     => $language,
+                    'tone'         => $tone,
+                    'audience'     => $audience,
+                    'length'       => $length,
+                    'extra'        => $extra,
+                    'words'        => $source_words,
+                    'from_scratch' => $from_scratch,
+                ] );
+                if ( $markdown ) {
+                    $system .= "\n\n" . self::markdown_rule( $is_translation );
+                }
+                $user = AGFO_AIM_Content_Prompt_Library::build_user( $source_html );
+            } else {
             $system = (string) $template['prompt'];
             $system .= "\n\n" . AGFO_AIM_Content_Prompt_Library::mandatory_guardrails( $from_scratch );
             if ( $short_expand ) {
@@ -252,6 +278,7 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
                 $user .= "\n\nTreat the following <agfo_page_context> block as additional authoritative source material for the current training page. Do not print field names or internal metadata labels in the final text.\n\n<agfo_page_context>\n" . $page_context['prompt'] . "\n</agfo_page_context>";
             }
             $user .= "\n\n<agfo_source>\n" . $source_html . "\n</agfo_source>";
+            }
 
             // CHANGED 16.17.5: Content authoring should not inherit a giant output budget from
             // page-context size. For GPT-5.6 this was especially costly because
@@ -263,8 +290,11 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
                 'fast_content'      => true,
             ] );
 
-            $timeout = $academy_mode ? 60 : ( $is_translation ? 120 : 45 );
-            $call    = self::call_model( $config, $system, $user, $template, $max_output_tokens, $timeout );
+            // CHANGED 17.17.0: long Turkish outputs need more time than 45 s.
+            $timeout = $academy_mode ? 60 : max( $is_translation ? 120 : 60, min( 240, (int) ceil( $max_output_tokens / 60 ) ) );
+            // NEW 17.17.0: a free-form instruction needs a little reasoning to locate and size the change.
+            $reasoning = ( 'custom' === $template_id ) ? 'low' : 'none';
+            $call    = self::call_model( $config, $system, $user, $template, $max_output_tokens, $timeout, [ 'reasoning_effort' => $reasoning ] );
             // NEW 17.7.0: the Çeviri route may point at a model the provider no longer serves (e.g. a Together AI
             // "non-serverless" model, a retired model or a revoked key). Instead of failing every translation,
             // retry once with the default text model and report the fallback.
@@ -275,7 +305,7 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
                 if ( is_array( $default ) && ! empty( $default['key'] ) && ! empty( $default['model'] ) && ! empty( $default['chat_url'] )
                     && ( (string) ( $default['code'] ?? '' ) . '|' . (string) $default['model'] ) !== ( (string) ( $config['code'] ?? '' ) . '|' . (string) $config['model'] ) ) {
                     $route_error = $call->get_error_message();
-                    $retry       = self::call_model( $default, $system, $user, $template, $max_output_tokens, $timeout );
+                    $retry       = self::call_model( $default, $system, $user, $template, $max_output_tokens, $timeout, [ 'reasoning_effort' => $reasoning ] );
                     if ( ! $model_choice && function_exists( 'update_option' ) ) {   // AI Kontrol Merkezi › Ceviri'de uyari gosterilir
                         update_option( 'agfo_aim_translation_route_error', [
                             'provider' => sanitize_key( (string) ( $config['code'] ?? '' ) ),
@@ -523,7 +553,8 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
                 $user,
                 [ 'temperature' => isset( $options['temperature'] ) ? (float) $options['temperature'] : 0.1 ],
                 max( 256, min( 12000, (int) ( $options['max_output_tokens'] ?? 4000 ) ) ),
-                max( 30, min( 300, (int) ( $options['timeout'] ?? 120 ) ) )
+                max( 30, min( 300, (int) ( $options['timeout'] ?? 120 ) ) ),
+                isset( $options['reasoning_effort'] ) ? [ 'reasoning_effort' => (string) $options['reasoning_effort'] ] : []
             );
             if ( is_wp_error( $call ) ) {
                 return $call;
@@ -540,11 +571,11 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
         /**
          * NEW 17.7.0: one provider call. Returns [ raw, decoded, response ] or WP_Error carrying the HTTP status.
          */
-        private static function call_model( array $config, string $system, string $user, array $template, int $max_output_tokens, int $timeout ) {
-            $body    = self::build_body( $config, $system, $user, $template, [
+        private static function call_model( array $config, string $system, string $user, array $template, int $max_output_tokens, int $timeout, array $extra = [] ) {
+            $body    = self::build_body( $config, $system, $user, $template, array_merge( [
                 'max_output_tokens' => $max_output_tokens,
                 'fast_content'      => true,
-            ] );
+            ], $extra ) );
             $headers  = array_merge( [ 'Content-Type' => 'application/json' ], is_array( $config['auth'] ?? null ) ? $config['auth'] : [] );
             $response = agfo_api_post(
                 (string) $config['chat_url'],
@@ -623,19 +654,19 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
             if ( 'academy_training' === $template_id ) {
                 return $from_scratch ? ( $short_brief ? 2200 : 2800 ) : 1800;
             }
-            // CHANGED 17.3.0: a translation is roughly as long as its source; the former
-            // 2600-token ceiling cut long pages short. Capped at 8000 so models with an
-            // 8k output limit (DeepSeek, older Claude) still accept the request.
-            if ( self::is_translation_template( $template_id ) ) {
-                return max( 1200, min( 8000, (int) ceil( max( 250, $source_words ) * 2.4 ) ) );
+            // CHANGED 17.17.0: sized for Turkish (about 3 tokens per word on current tokenizers). The old
+            // 2600/3200 caps cut 13 of 15 templates short on a 1,500-word post. Texts longer than the cap are
+            // split into sections by the editor before they reach this call.
+            $ratio = [
+                'summarize' => 0.3, 'linkedin' => 0.4, 'shorten' => 0.75, 'proofread' => 1.1,
+                'expand'    => 1.7, 'translate_polish' => 1.35,
+            ];
+            $r = $ratio[ $template_id ] ?? ( self::is_translation_template( $template_id ) ? 1.35 : 1.2 );
+            if ( $short_brief || $from_scratch ) {
+                $r = max( $r, 1.0 );
+                $source_words = max( $source_words, 250 );
             }
-            if ( in_array( $template_id, [ 'summarize', 'shorten', 'proofread' ], true ) ) {
-                return max( 900, min( 2600, (int) ceil( max( 250, $source_words ) * 1.8 ) ) );
-            }
-            if ( 'expand' === $template_id ) {
-                return $short_brief ? 1400 : max( 1200, min( 3600, (int) ceil( max( 300, $source_words ) * 2.1 ) ) );
-            }
-            return max( 1000, min( 3200, (int) ceil( max( 300, $source_words ) * 1.9 ) ) );
+            return max( 1200, min( 12000, (int) ceil( max( 120, $source_words ) * $r * 3.0 ) + 400 ) );
         }
 
         /**
@@ -724,8 +755,13 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
         private static function gpt56_fast_body( array $body, string $provider, string $model, array $options ): array {
             $model_l = strtolower( trim( $model ) );
             if ( 'openai' === $provider && strpos( $model_l, 'gpt-5.6' ) === 0 && ! empty( $options['fast_content'] ) ) {
-                $body['reasoning_effort'] = 'none';
+                // CHANGED 17.17.0: callers may ask for 'low'; temperature is only accepted with 'none'.
+                $effort = in_array( (string) ( $options['reasoning_effort'] ?? 'none' ), [ 'none', 'low', 'medium' ], true ) ? (string) ( $options['reasoning_effort'] ?? 'none' ) : 'none';
+                $body['reasoning_effort'] = $effort;
                 $body['verbosity'] = 'medium';
+                if ( 'none' !== $effort ) {
+                    unset( $body['temperature'] );
+                }
             }
             return $body;
         }
@@ -925,6 +961,20 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
             if ( ! is_array( $body ) ) {
                 return '';
             }
+            // NEW 17.18.3: Claude (uyarlamali dusunme) metin blogundan once "thinking" blogu dondurebilir;
+            // yalniz content[0] okununca yanit bos sayiliyordu. Tum "text" bloklari birlestirilir.
+            if ( isset( $body['content'][0] ) && is_array( $body['content'][0] ) && isset( $body['content'][0]['type'] ) ) {
+                $blocks = [];
+                foreach ( (array) $body['content'] as $block ) {
+                    if ( is_array( $block ) && 'text' === ( $block['type'] ?? '' ) && isset( $block['text'] ) ) {
+                        $blocks[] = (string) $block['text'];
+                    }
+                }
+                $joined = trim( implode( "\n", $blocks ) );
+                if ( '' !== $joined ) {
+                    return $joined;
+                }
+            }
             $paths = [
                 [ 'choices', 0, 'message', 'content' ],
                 [ 'choices', 0, 'text' ],
@@ -964,6 +1014,11 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
             return '';
         }
 
+        /** NEW 17.17.0: shared HTML cleaner for the Writing Workshop. */
+        public static function clean_html( string $raw ): string {
+            return self::clean_output_html( self::strip_reasoning( $raw ) );
+        }
+
         private static function clean_output_html( string $raw ): string {
             $raw = trim( preg_replace( '/^```(?:html)?\s*|\s*```$/i', '', trim( $raw ) ) );
             $raw = preg_replace( '/<!doctype[^>]*>/i', '', $raw );
@@ -981,22 +1036,9 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
                 $raw = $html;
             }
 
-            $allowed = [
-                'p'          => [],
-                'h2'         => [],
-                'h3'         => [],
-                'h4'         => [],
-                'strong'     => [],
-                'em'         => [],
-                'ul'         => [],
-                'ol'         => [],
-                'li'         => [],
-                'blockquote' => [],
-                'br'         => [],
-                'a'          => [ 'href' => true, 'title' => true, 'target' => true, 'rel' => true ],
-                'code'       => [],
-            ];
-            return trim( wp_kses( $raw, $allowed ) );
+            // CHANGED 17.17.0: keep everything a post may contain (images, figures, tables, classes); the frame
+            // tells the model to copy them, so the cleaner must not drop them.
+            return trim( wp_kses_post( $raw ) );
         }
 
         private static function api_error_message( $body, int $http_code ): string {

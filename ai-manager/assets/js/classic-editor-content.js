@@ -234,6 +234,7 @@
             }
             if (data.short_brief_mode) meta += ' · kısa brief geliştirildi';
             if (data.translation_route) meta += ' · çeviri modeli';
+            if (data.parts > 1) meta += ' · ' + data.parts + ' bölüm';
             if (data.truncated) meta += ' · ⚠ kesildi';
             if (data.page_context_used) {
                 meta += ' · sayfa bağlamı';
@@ -377,6 +378,7 @@
         $('#agfo-classic-content-overlay, #agfo-classic-content-modal').prop('hidden', false);
         $('body').addClass('agfo-classic-content-opened');
         quickTranslate = true;
+        if (window.agfoWorkshopShowEdit) window.agfoWorkshopShowEdit();
         runTransform(null);
     }
 
@@ -404,6 +406,8 @@
     });
 
     function runTransform(event) {
+        // NEW 17.17.0: the Yazım Atölyesi tabs handle their own submit.
+        if (window.agfoWorkshopActive && window.agfoWorkshopActive()) return;
         if (event) {
             event.preventDefault();
             event.stopPropagation();
@@ -425,9 +429,11 @@
         setStatus(isTranslate ? ((cfg.messages && cfg.messages.translating) || 'Çevriliyor…') : ((cfg.messages && cfg.messages.working) || 'İçerik dönüştürülüyor…'), 'working');
         setResult('', null);
 
-        post('agfo_ai_content_transform', {
-            source_html: source,
-            template: $('#agfo-classic-content-template').val() || 'rewrite_balanced',
+        // CHANGED 17.17.0: long texts are sent in sections (split at top-level blocks, preferring headings) so a
+        // single answer never hits the output limit; summaries, LinkedIn posts and free instructions stay whole.
+        var template = $('#agfo-classic-content-template').val() || 'rewrite_balanced';
+        var base = {
+            template: template,
             language: $('#agfo-classic-content-language').val() || 'Türkçe',
             tone: $('#agfo-classic-content-tone').val() || 'Doğal ve dengeli',
             audience: $('#agfo-classic-content-audience').val() || 'Genel okuyucu',
@@ -437,22 +443,67 @@
             from_scratch: $('#agfo-classic-content-from-scratch').prop('checked') ? 1 : 0,
             post_id: parseInt($('#post_ID').val() || cfg.postId || 0, 10) || 0,
             current_title: $('#title').val() || ''
-        }).done(function (response) {
-            if (!response || !response.success) {
-                setStatus(response && response.data && response.data.message ? response.data.message : ((cfg.messages && cfg.messages.failed) || 'İçerik dönüştürülemedi.'), 'failed');
+        };
+        var whole = ['summarize', 'linkedin', 'custom', 'academy_training'].indexOf(template) > -1 || base.from_scratch;
+        var parts = (!whole && countWords(source) > 2600) ? splitSource(source, 2200) : [source];
+        var htmlParts = [], last = null, truncated = false, idx = 0;
+        function step() {
+            if (idx >= parts.length) {
+                var html = htmlParts.join('\n');
+                var data = $.extend({}, last || {}, { input_words: countWords(source), output_words: countWords(html), truncated: truncated, parts: parts.length });
+                setResult(html, data);
+                if (truncated) {
+                    setStatus((cfg.messages && cfg.messages.truncated) || 'Sonuç uzunluk sınırına takıldı.', 'failed');
+                } else if (data.translation) {
+                    setStatus((cfg.messages && cfg.messages.translated) || 'Çeviri hazır.', 'complete');
+                } else {
+                    setStatus(((cfg.messages && cfg.messages.complete) || 'Yeni metin hazır.') + (parts.length > 1 ? ' ' + parts.length + ' bölümde işlendi.' : ''), 'complete');
+                }
+                setBusy(false);
                 return;
             }
-            setResult(response.data.html || '', response.data);
-            if (response.data.truncated) {
-                setStatus((cfg.messages && cfg.messages.truncated) || 'Sonuç uzunluk sınırına takıldı.', 'failed');
-            } else if (response.data.translation) {
-                setStatus((cfg.messages && cfg.messages.translated) || 'Çeviri hazır.', 'complete');
-            } else {
-                setStatus((cfg.messages && cfg.messages.complete) || 'Yeni metin hazır.', 'complete');
+            if (parts.length > 1) {
+                setStatus((isTranslate ? 'Çevriliyor' : 'İçerik dönüştürülüyor') + ' (' + (idx + 1) + '/' + parts.length + ')…', 'working');
             }
-        }).fail(function (xhr) {
-            setStatus(responseMessage(xhr, (cfg.messages && cfg.messages.failed) || 'İçerik dönüştürülemedi.'), 'failed');
-        }).always(function () { setBusy(false); });
+            post('agfo_ai_content_transform', $.extend({ source_html: parts[idx] }, base)).done(function (response) {
+                if (!response || !response.success) {
+                    setStatus(response && response.data && response.data.message ? response.data.message : ((cfg.messages && cfg.messages.failed) || 'İçerik dönüştürülemedi.'), 'failed');
+                    setBusy(false);
+                    return;
+                }
+                htmlParts.push(response.data.html || '');
+                last = response.data;
+                if (response.data.truncated) truncated = true;
+                idx++;
+                step();
+            }).fail(function (xhr) {
+                setStatus(responseMessage(xhr, (cfg.messages && cfg.messages.failed) || 'İçerik dönüştürülemedi.'), 'failed');
+                setBusy(false);
+            });
+        }
+        step();
+    }
+
+    function countWords(html) {
+        var t = $.trim($('<div>').html(String(html || '').replace(/<\/(p|h[1-6]|li|div)>/gi, ' ')).text());
+        return t ? t.split(/\s+/).length : 0;
+    }
+
+    function splitSource(html, maxWords) {
+        var box = document.createElement('div');
+        box.innerHTML = html;
+        var out = [], cur = '', n = 0;
+        Array.prototype.forEach.call(box.childNodes, function (node) {
+            var h = node.nodeType === 1 ? node.outerHTML : (node.nodeType === 3 ? node.textContent : '');
+            if (!h || !$.trim(h)) { cur += h || ''; return; }
+            var w = countWords(h);
+            var heading = node.nodeType === 1 && /^H[1-4]$/.test(node.tagName);
+            if (n > 0 && (n + w > maxWords || (heading && n > maxWords * 0.6))) { out.push(cur); cur = ''; n = 0; }
+            cur += h;
+            n += w;
+        });
+        if ($.trim(cur)) out.push(cur);
+        return out.length ? out : [html];
     }
 
     $(document).on('change', '#agfo-classic-content-template', updateTemplateHelp);
@@ -504,4 +555,12 @@
         closeModal();
         $(document).trigger('agfo:tts:open-with-text', [{ editorId: activeEditor, text: text, note: 'İçerik Stüdyosu sonucu seslendirmeye aktarıldı.' }]);
     });
+    // NEW 17.17.0: shared helpers for the Yazım Atölyesi tabs.
+    window.agfoContentStudio = {
+        setResult: setResult,
+        currentResultHtml: currentResultHtml,
+        setStatus: setStatus,
+        setBusy: setBusy,
+        refreshLabel: updateModelLabel
+    };
 }(jQuery));

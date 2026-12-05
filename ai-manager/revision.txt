@@ -1,3 +1,105 @@
+Tarih: 2026-12-04
+Eski Versiyon: 17.18.2
+Yeni Versiyon: 17.18.3
+Değişiklik Tipi: PATCH
+Değişen Dosyalar: agfo-ai-manager.php; includes/content/class-content-transformer.php; includes/ajax/class-data.php; includes/AGFO-AI-Spec-Class.php; revision.txt; readme.txt
+
+Özet: Claude yanıtı düşünme bloğuyla başladığında sonuç boş sayılmıyor.
+
+Yapılanlar:
+- Claude Sonnet 5 yanıtı önce "thinking", sonra "text" bloğu döndürüyor; yalnız content[0] okunduğu için "AI geçerli bir metin sonucu döndürmedi" hatası çıkıyordu. Tüm text blokları birleştirilir (İçerik dönüştürücü, AI Editor API, Yazım Atölyesi).
+- AI testlerindeki Claude yanıt okuması aynı şekilde düzeltildi.
+- Bağlı eklentilere verilen kural metni (AGFO-AI-Spec) Claude için text bloklarının birleştirilmesini söyler.
+
+Geriye Uyumluluk: Tam.
+
+Migration: Gerekmiyor.
+
+====================================================================================================
+
+Tarih: 2026-12-02
+Eski Versiyon: 17.18.1
+Yeni Versiyon: 17.18.2
+Değişiklik Tipi: PATCH
+Değişen Dosyalar: agfo-ai-manager.php; includes/content/class-content-workshop.php; assets/css/content-workshop.css; revision.txt; readme.txt
+
+Özet: İddia doğrulamada metnin kendi siteleri kaynak sayılmaz; Denetim sekmesinde ana düğme gizlenir.
+
+Yapılanlar:
+- Sitenin kendi alan adı ve AGFO siteleri kaynak listesinden çıkarılır (agfo_aim_verify_excluded_hosts filtresi).
+- WordPress .button stili hidden özniteliğini ezdiği için modal içinde [hidden] öğeler artık gerçekten gizlenir.
+
+Geriye Uyumluluk: Tam.
+
+Migration: Gerekmiyor.
+
+====================================================================================================
+
+Tarih: 2026-12-02
+Eski Versiyon: 17.18.0
+Yeni Versiyon: 17.18.1
+Değişiklik Tipi: PATCH
+Değişen Dosyalar: agfo-ai-manager.php; includes/content/class-content-workshop.php; assets/js/content-workshop.js; revision.txt; readme.txt
+
+Özet: İddia doğrulamada kaynak bağlantıları gösterilir.
+
+Yapılanlar:
+- Responses API çağrısı web_search_call.action.sources ister; JSON yanıtta url_citation gelmediği için kaynaklar bu listeyle doğrulanır.
+- Skor kartında süre gösterilir.
+
+Geriye Uyumluluk: Tam.
+
+Migration: Gerekmiyor.
+
+====================================================================================================
+
+Tarih: 2026-12-02
+Eski Versiyon: 17.17.0
+Yeni Versiyon: 17.18.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php; includes/content/class-content-workshop.php; includes/editor/class-classic-editor-content.php; assets/js/content-workshop.js; assets/css/content-workshop.css; revision.txt; readme.txt
+
+Özet: İçerik Stüdyosu'na iddia doğrulayıcı ve güvenilirlik skoru.
+
+Yapılanlar:
+- Denetim sekmesinde "İddiaları doğrula": metindeki doğrulanabilir iddiaları ayıklar, her birine hüküm, güven, doğru bilgi ve düzeltme önerisi verir.
+- OpenAI sağlayıcısında Responses API web_search aracıyla web kaynaklarıyla doğrulama; yalnız aramanın gerçekten getirdiği adresler kaynak olarak gösterilir. Diğer sağlayıcılarda model bilgisiyle çalışır ve bunu belirtir.
+- Güvenilirlik skoru 0-100 (güvene göre ağırlıklı); tek bir yanlış iddia sonucu "Düzeltilmeli" yapar.
+- Hükme göre filtre, "Metinde göster" (sonuçta ilgili paragrafı vurgular), "Öneriyi uygula" (yalnız o bloğu düzeltir, Önceki Sonuç ile geri alınır).
+- Sonuç başlığında hızlı "Doğrula" düğmesi. Mod düğmelerine erişilebilir ad.
+
+Geriye Uyumluluk: Tam ('fact' işlemi 'verify'a yönlenir).
+
+Migration: Gerekmiyor.
+
+Doğrulama: php -l, node --check; agfo.site üzerinde modal ile canlı kullanım testi.
+
+====================================================================================================
+
+Tarih: 2026-12-02
+Eski Versiyon: 17.16.0
+Yeni Versiyon: 17.17.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php; includes/content/class-content-prompt-library.php; includes/content/class-content-transformer.php; includes/content/class-content-workshop.php (yeni); includes/editor/class-classic-editor-content.php; assets/js/classic-editor-content.js; assets/js/content-workshop.js (yeni); assets/js/vendor/ai-detector.js (yeni, MIT); assets/css/content-workshop.css (yeni); data/workshop/* (yeni); revision.txt; readme.txt
+
+Özet: İçerik Stüdyosu promptları v2.2 kütüphanesine geçti; Yazım Atölyesi'nin editöre uygun araçları stüdyoya eklendi.
+
+Yapılanlar:
+- Prompt kütüphanesi v2.2: tek sistem çerçevesi (görev / korunacaklar / yapı / çıktı); kelime hedefleri kaynak uzunluğundan hesaplanır; H2 korunur; arayüz varsayılanları (Doğal ve dengeli, Genel okuyucu, Benzer uzunluk) modele gönderilmez. Kayıtlı özel promptlar görev olarak kullanılmaya devam eder.
+- Çıktı bütçesi Türkçeye göre (~3 token/kelime, en çok 12.000); uzun metinler başlıklardan bölünerek sırayla işlenir.
+- Özel talimat şablonu GPT-5.6'da reasoning 'low' ile çalışır; zaman aşımı çıktı uzunluğuna göre.
+- HTML temizleyici görselleri, tabloları ve sınıfları artık silmez (wp_kses_post).
+- Yazım Atölyesi sekmeleri: İnsanlaştır (14 mod), Üslup (31 yazar, 20 preset, harman, özel üslup, ön kupkuru, otomatik denetim/onarım, referans kaydetme ve yazar ekleme), Denetim (tarz denetimi, AI kalıp skoru, olumsuz cümle dedektörü, gerçeklik denetimi, bulunanları onar, cümle numarasıyla düzeltme), sohbetle revize, önceki sonuca dönüş.
+- İçerik Promptları sayfasında mod promptları ve prompt disiplini düzenlenebilir.
+
+Geriye Uyumluluk: Tam. transform() imzası değişmedi; Markdown biçimi ve Academy şablonu eski akışla çalışır.
+
+Migration: Gerekmiyor. Yeni seçenekler: agfo_aim_workshop_prompts, agfo_aim_workshop_authors.
+
+Doğrulama: php -l, node --check; agfo.site üzerinde modal ile canlı kullanım testi.
+
+====================================================================================================
+
 Tarih: 2026-10-20
 Eski Versiyon: 17.12.0
 Yeni Versiyon: 17.13.0

@@ -719,7 +719,7 @@ class AGFO_AIM_Ajax_Data {
         $output_t = (int) ($data['usage']['output_tokens'] ?? 0);
 
         return [
-            'content'           => (string) ($data['content'][0]['text'] ?? ''),
+            'content'           => self::claude_text($data), // CHANGED 17.18.3: thinking bloklari atlanir
             'prompt_tokens'     => $input_t,
             'completion_tokens' => $output_t,
             'total_tokens'      => $input_t + $output_t,
@@ -958,4 +958,15 @@ private static function get_models_for_provider(string $provider, array $args = 
 
     return $normalized;
 }
+
+    /** NEW 17.18.3: Claude yanitindaki tum "text" bloklari (thinking bloklari atlanir). */
+    private static function claude_text($data): string {
+        $out = [];
+        foreach ((array) ($data['content'] ?? []) as $block) {
+            if (is_array($block) && ($block['type'] ?? 'text') === 'text' && isset($block['text'])) {
+                $out[] = (string) $block['text'];
+            }
+        }
+        return trim(implode("\n", $out));
+    }
 }

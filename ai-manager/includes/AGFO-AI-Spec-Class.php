@@ -291,7 +291,7 @@ class AGFO_AI_Spec_Class {
         $lines[] = "  Body: { model, max_tokens, temperature, messages, system }";
         $lines[] = "  System prompt: top-level 'system' string field — NOT inside messages array.";
         $lines[] = "  Headers: x-api-key + anthropic-version (already resolved in \$ai['auth'])";
-        $lines[] = "  Response path: content[0].text";
+        $lines[] = "  Response path: content[] - join every block whose type is text (skip thinking blocks; Claude may send them first)";
         $lines[] = "";
         $lines[] = "OPENAI-COMPATIBLE (openai, openrouter, groq, deepseek, deepinfra, llama_together):";
         $lines[] = "  Body: { model, messages, temperature }";
@@ -362,7 +362,7 @@ class AGFO_AI_Spec_Class {
         $lines[] = "\$decoded = json_decode((string) (\$result['body'] ?? ''), true);";
         $lines[] = "\$text = '';";
         $lines[] = "if (\$provider_code === 'gemini') \$text = \$decoded['candidates'][0]['content']['parts'][0]['text'] ?? '';";
-        $lines[] = "elseif (\$provider_code === 'claude') \$text = \$decoded['content'][0]['text'] ?? '';";
+        $lines[] = "elseif (\$provider_code === 'claude') { foreach ((array) (\$decoded['content'] ?? []) as \$b) { if ((\$b['type'] ?? '') === 'text') \$text .= (string) (\$b['text'] ?? ''); } }";
         $lines[] = "else \$text = \$decoded['choices'][0]['message']['content'] ?? '';";
         $lines[] = "if (trim((string) \$text) === '') return new WP_Error('agfo_ai_empty', 'AI response could not be parsed.');";
         $lines[] = "return trim((string) \$text);";

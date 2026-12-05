@@ -107,7 +107,7 @@ $res = AGFO_AIM_Editor_API::rest_transform( new AGFO_E_Request( [ 'source_text' 
 $sent = $GLOBALS['AGFO_E']['SENT'][0] ?? [];
 $sj = json_encode( $sent["body"] ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 ea_check( 'E13 transform returns html/plain_text/model', $res instanceof WP_REST_Response && $res->status === 200 && $res->data['plain_text'] === 'Sonuç metni' && $res->data['model'] === 'gpt-4.1-mini' && $res->data['template'] === 'technical_audit' );
-ea_check( 'E14 source_text sent as <p> paragraphs; options reach the prompt', strpos( $sj, '<p>Merhaba dünya.</p><p>İkinci paragraf.</p>' ) !== false && strpos( $sj, 'Target language: English' ) !== false && strpos( $sj, 'Additional user instruction: Kısa tut' ) !== false && strpos( $sj, 'Transform the source faithfully' ) !== false );
+ea_check( 'E14 source_text sent as <p> paragraphs; options reach the prompt', strpos( $sj, '<p>Merhaba dünya.</p><p>İkinci paragraf.</p>' ) !== false && strpos( $sj, 'English' ) !== false && strpos( $sj, 'Kısa tut' ) !== false && strpos( $sj, '<source>' ) !== false ); // CHANGED 17.17.0: v2.2 frame prompt
 ea_check( 'E15 source attribution is the content studio', ( $sent['args']['source'] ?? '' ) === 'agfo-content-studio' );
 $res = AGFO_AIM_Editor_API::rest_transform( new AGFO_E_Request( [ 'source_text' => "   " ] ) );
 ea_check( 'E16 empty source -> 400', is_wp_error( $res ) && ( $res->get_error_data()['status'] ?? 0 ) === 400 );

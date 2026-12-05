@@ -1,0 +1,94 @@
+@charset "UTF-8";
+/* AGFO AI Manager 17.17.0 — Yazım Atölyesi tabs inside the Content Studio modal. */
+.agfo-cw-tabs{display:flex;gap:4px;margin:0 0 14px;border-bottom:1px solid #dcdcde}
+.agfo-cw-tab{appearance:none;border:0;background:transparent;padding:9px 14px;margin-bottom:-1px;border-bottom:2px solid transparent;color:#50575e;font-weight:600;cursor:pointer;border-radius:6px 6px 0 0;transition:color .15s,background-color .15s}
+.agfo-cw-tab:hover{color:#173d77;background:#f0f4fa}
+.agfo-cw-tab.is-active{color:#173d77;border-bottom-color:#245b9e}
+.agfo-cw-tab:focus-visible{outline:2px solid #245b9e;outline-offset:1px}
+.agfo-cw-panel[hidden]{display:none!important}
+.agfo-cw-panel{margin-bottom:12px}
+.agfo-cw-grid-five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.agfo-cw-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.agfo-cw-row input[type=text]{min-width:220px}
+.agfo-cw-grow{flex:1}
+.agfo-cw-inline{display:flex;align-items:center;gap:8px;font-weight:600}
+.agfo-cw-span2{grid-column:span 2}
+.agfo-cw-block{display:block;margin:8px 0}
+.agfo-cw-block span{display:block;font-weight:600;margin-bottom:4px}
+.agfo-cw-block textarea,.agfo-cw-refbox textarea,.agfo-cw-chat textarea{width:100%}
+.agfo-cw-chips{display:flex;flex-wrap:wrap;gap:6px}
+.agfo-cw-chip{appearance:none;border:1px solid #c3c4c7;background:#fff;color:#1d2327;border-radius:999px;padding:6px 13px;cursor:pointer;font-weight:600;transition:background-color .15s,border-color .15s,color .15s}
+.agfo-cw-chip:hover{border-color:#245b9e;color:#173d77}
+.agfo-cw-chip.is-on{background:#173d77;border-color:#173d77;color:#fff}
+.agfo-cw-chip:focus-visible{outline:2px solid #245b9e;outline-offset:2px}
+.agfo-cw-checks{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0 10px;max-height:116px;overflow:auto;padding:8px 10px;border:1px solid #dcdcde;border-radius:8px;background:#fafafa}
+.agfo-cw-check{white-space:nowrap}
+.agfo-cw-refbox{margin-top:8px;border:1px solid #dcdcde;border-radius:8px;padding:8px 10px;background:#fafafa}
+.agfo-cw-refbox summary,.agfo-cw-chat summary{cursor:pointer;font-weight:600}
+.agfo-cw-refbox small{color:#646970;font-weight:400;margin-left:6px}
+.agfo-cw-findings{margin:12px 0;max-height:300px;overflow:auto;border:1px solid #dcdcde;border-radius:10px;padding:10px 12px;background:#fff}
+.agfo-cw-sum{padding:8px 10px;border-radius:6px;background:#f6f7f7;margin-bottom:8px}
+.agfo-cw-sum.is-ok{background:#edfaef;color:#1a6b2c}
+.agfo-cw-sum.is-warn{background:#fcf3e6;color:#8a4b00}
+.agfo-cw-item{border-left:3px solid #c3c4c7;padding:6px 10px;margin:6px 0;background:#fbfbfb}
+.agfo-cw-item b{color:#1d2327}
+.agfo-cw-item span{color:#646970;font-size:12px}
+.agfo-cw-item p{margin:4px 0 0}
+.agfo-cw-item.sev-high,.agfo-cw-item.conf-yüksek,.agfo-cw-item.v-yanlis,.agfo-cw-item.v-olanaksiz{border-left-color:#b32d2e}
+.agfo-cw-item.sev-medium,.agfo-cw-item.conf-orta,.agfo-cw-item.v-zorlama{border-left-color:#dba617}
+.agfo-cw-item.v-dogru{border-left-color:#00a32a}
+.agfo-cw-item.v-gelisebilir,.agfo-cw-item.v-dogrulanamaz{border-left-color:#72aee6}
+.agfo-cw-score{position:relative;display:flex;align-items:baseline;gap:8px;padding:8px 10px 14px;border-radius:6px;background:#f6f7f7;margin-bottom:8px}
+.agfo-cw-score b{font-size:26px;color:#173d77}
+.agfo-cw-score i{position:absolute;left:10px;bottom:6px;height:4px;border-radius:2px;background:linear-gradient(90deg,#00a32a,#dba617,#b32d2e);max-width:calc(100% - 20px)}
+.agfo-cw-metrics{color:#646970;font-size:12px;margin:6px 0}
+.agfo-cw-chat{margin:12px 0;border:1px solid #dcdcde;border-radius:10px;padding:8px 12px;background:#fff}
+.agfo-cw-chatlog{max-height:200px;overflow:auto;margin:8px 0;display:flex;flex-direction:column;gap:6px}
+.agfo-cw-bub{padding:7px 10px;border-radius:10px;max-width:85%;white-space:pre-wrap}
+.agfo-cw-bub.u{align-self:flex-end;background:#e7eef8}
+.agfo-cw-bub.a{align-self:flex-start;background:#f6f7f7}
+.agfo-cw-bub .button{display:block;margin-top:6px}
+.agfo-classic-content-modal a{text-decoration:none}
+@media (max-width:900px){.agfo-cw-grid-five{grid-template-columns:repeat(2,minmax(0,1fr))}.agfo-cw-span2{grid-column:auto}}
+/* 17.18.0 claim verification */
+.agfo-cw-verifybar{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px 14px;padding:10px 12px;margin-bottom:8px;border:1px solid #dcdcde;border-radius:10px;background:#f6f9fd}
+.agfo-cw-verifybar>label{align-self:center}
+.agfo-cw-settings summary{cursor:pointer;color:#245b9e;padding:5px 0}
+.agfo-cw-settings-body{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:6px;min-width:520px}
+.agfo-cw-settings-body span{display:block;font-weight:600;margin-bottom:3px}
+.agfo-cw-settings-body input,.agfo-cw-settings-body select{width:100%}
+#agfo-cw-quick-verify{margin-left:auto}
+.agfo-classic-content-result-head{display:flex;align-items:center;gap:8px}
+.agfo-cw-scorecard{display:flex;align-items:center;gap:16px;padding:12px 14px;border-radius:10px;background:#f6f7f7;margin-bottom:8px}
+.agfo-cw-scorenum{font-size:34px;font-weight:700;line-height:1;color:#1d2327}
+.agfo-cw-scorenum small{font-size:13px;font-weight:400;color:#646970;margin-left:2px}
+.agfo-cw-scoretext{flex:1;display:flex;flex-direction:column;gap:3px}
+.agfo-cw-scoretext strong{font-size:15px}
+.agfo-cw-scoretext span{color:#646970;font-size:12px}
+.agfo-cw-bar{display:block;height:6px;border-radius:3px;background:#dcdcde;overflow:hidden;margin-top:4px}
+.agfo-cw-bar b{display:block;height:100%;border-radius:3px;background:#646970}
+.agfo-cw-scorecard.lvl-good{background:#edfaef}.agfo-cw-scorecard.lvl-good .agfo-cw-bar b{background:#00a32a}.agfo-cw-scorecard.lvl-good .agfo-cw-scorenum{color:#1a6b2c}
+.agfo-cw-scorecard.lvl-mid{background:#fcf6e6}.agfo-cw-scorecard.lvl-mid .agfo-cw-bar b{background:#dba617}.agfo-cw-scorecard.lvl-mid .agfo-cw-scorenum{color:#8a5a00}
+.agfo-cw-scorecard.lvl-bad{background:#fcf0f1}.agfo-cw-scorecard.lvl-bad .agfo-cw-bar b{background:#d63638}.agfo-cw-scorecard.lvl-bad .agfo-cw-scorenum{color:#b32d2e}
+.agfo-cw-ozet{margin:4px 0 10px;color:#3c434a}
+.agfo-cw-filters{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.agfo-cw-filter{appearance:none;border:1px solid #c3c4c7;background:#fff;border-radius:999px;padding:3px 11px;cursor:pointer;font-size:12px;font-weight:600}
+.agfo-cw-filter.is-on{background:#1d2327;border-color:#1d2327;color:#fff}
+.agfo-cw-filter.lvl-bad{border-color:#d63638;color:#b32d2e}.agfo-cw-filter.lvl-mid{border-color:#dba617;color:#8a5a00}.agfo-cw-filter.lvl-good,.agfo-cw-filter.lvl-ok{border-color:#00a32a;color:#1a6b2c}
+.agfo-cw-filter.is-on.lvl-bad,.agfo-cw-filter.is-on.lvl-mid,.agfo-cw-filter.is-on.lvl-good,.agfo-cw-filter.is-on.lvl-ok{color:#fff}
+.agfo-cw-claim{border:1px solid #dcdcde;border-left:4px solid #8c8f94;border-radius:8px;padding:10px 12px;margin:8px 0;background:#fff}
+.agfo-cw-claim.lvl-bad{border-left-color:#d63638}.agfo-cw-claim.lvl-mid{border-left-color:#dba617}.agfo-cw-claim.lvl-good{border-left-color:#00a32a}.agfo-cw-claim.lvl-ok{border-left-color:#72aee6}
+.agfo-cw-claim-head{display:flex;align-items:center;gap:8px}
+.agfo-cw-badge{border-radius:4px;padding:2px 8px;font-size:12px;font-weight:700;color:#fff;background:#8c8f94}
+.agfo-cw-badge.lvl-bad{background:#d63638}.agfo-cw-badge.lvl-mid{background:#b07d00}.agfo-cw-badge.lvl-good{background:#00a32a}.agfo-cw-badge.lvl-ok{background:#2271b1}
+.agfo-cw-claim-meta{color:#646970;font-size:12px}
+.agfo-cw-claim blockquote{margin:8px 0;padding:4px 10px;border-left:2px solid #dcdcde;color:#3c434a;font-style:italic}
+.agfo-cw-claim p{margin:4px 0}
+.agfo-cw-sources a{text-decoration:none;color:#2271b1}
+.agfo-cw-sources a:hover{color:#135e96}
+.agfo-cw-claim-actions{display:flex;gap:6px;margin-top:8px}
+.agfo-cw-done{color:#1a6b2c;font-weight:600;align-self:center}
+.agfo-cw-flash{background:#fff3c4!important;outline:2px solid #dba617;outline-offset:2px;transition:background-color .3s}
+.agfo-cw-findings{max-height:420px}
+@media (max-width:900px){.agfo-cw-settings-body{grid-template-columns:1fr 1fr;min-width:0}}
+.agfo-classic-content-modal [hidden]{display:none!important}

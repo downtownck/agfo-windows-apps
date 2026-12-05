@@ -41,6 +41,15 @@ if ( ! class_exists( 'AGFO_AIM_Classic_Editor_Content' ) ) {
                 true
             );
 
+            // NEW 17.17.0: Yazım Atölyesi tabs (humanize, author style, audits, chat).
+            if ( class_exists( 'AGFO_AIM_Content_Workshop' ) ) {
+                $wcss = AGFO_AIM_PLUGIN_DIR . 'assets/css/content-workshop.css';
+                $wjs  = AGFO_AIM_PLUGIN_DIR . 'assets/js/content-workshop.js';
+                wp_enqueue_style( 'agfo-ai-content-workshop', AGFO_AIM_PLUGIN_URL . 'assets/css/content-workshop.css', [ 'agfo-ai-classic-editor-content' ], file_exists( $wcss ) ? AGFO_AIM_VERSION . '.' . filemtime( $wcss ) : AGFO_AIM_VERSION );
+                wp_enqueue_script( 'agfo-ai-content-workshop', AGFO_AIM_PLUGIN_URL . 'assets/js/content-workshop.js', [ 'jquery', 'agfo-ai-classic-editor-content' ], file_exists( $wjs ) ? AGFO_AIM_VERSION . '.' . filemtime( $wjs ) : AGFO_AIM_VERSION, true );
+                wp_localize_script( 'agfo-ai-content-workshop', 'agfoWorkshop', AGFO_AIM_Content_Workshop::catalog() );
+            }
+
             $config = function_exists( 'agfo_get_priority_api_key' ) ? agfo_get_priority_api_key() : false;
             // NEW 17.3.0: the translation route may point at a different model than the default.
             $translation = self::translation_model_info( $config );
@@ -194,6 +203,15 @@ if ( ! class_exists( 'AGFO_AIM_Classic_Editor_Content' ) ) {
 
                     <form id="agfo-classic-content-form">
                         <input type="hidden" id="agfo-classic-content-editor-id" value="content">
+                        <?php if ( class_exists( 'AGFO_AIM_Content_Workshop' ) ) : ?>
+                        <div class="agfo-cw-tabs" role="tablist">
+                            <button type="button" class="agfo-cw-tab is-active" data-tab="edit" role="tab" aria-selected="true">Düzenle</button>
+                            <button type="button" class="agfo-cw-tab" data-tab="humanize" role="tab" aria-selected="false">İnsanlaştır</button>
+                            <button type="button" class="agfo-cw-tab" data-tab="style" role="tab" aria-selected="false">Üslup</button>
+                            <button type="button" class="agfo-cw-tab" data-tab="audit" role="tab" aria-selected="false">Denetim</button>
+                        </div>
+                        <?php endif; ?>
+                        <div class="agfo-cw-panel" data-panel="edit">
                         <div class="agfo-classic-content-grid agfo-classic-content-grid-four">
                             <label>
                                 <span>İşlem</span>
@@ -257,6 +275,9 @@ if ( ! class_exists( 'AGFO_AIM_Classic_Editor_Content' ) ) {
                             <label><input type="checkbox" id="agfo-classic-content-from-scratch"> Kaynağı yalnız brief olarak kullan; yeni bir metin üret</label>
                         </div>
 
+                        </div>
+                        <?php if ( class_exists( 'AGFO_AIM_Content_Workshop' ) ) { self::render_workshop_panels(); } ?>
+
                         <div class="agfo-classic-content-workspace">
                             <label class="agfo-classic-content-pane">
                                 <span>Kaynak</span>
@@ -267,11 +288,25 @@ if ( ! class_exists( 'AGFO_AIM_Classic_Editor_Content' ) ) {
                                 <div class="agfo-classic-content-result-head">
                                     <span>Sonuç</span>
                                     <small id="agfo-classic-content-result-meta"></small>
+                                    <?php if ( class_exists( 'AGFO_AIM_Content_Workshop' ) ) : ?><button type="button" class="button button-small" id="agfo-cw-quick-verify">Doğrula</button><?php endif; ?>
                                 </div>
                                 <div id="agfo-classic-content-result" class="agfo-classic-content-result" contenteditable="true" aria-label="AI sonucu"></div>
                             </div>
                         </div>
                     </form>
+
+                    <?php if ( class_exists( 'AGFO_AIM_Content_Workshop' ) ) : ?>
+                    <div id="agfo-cw-findings" class="agfo-cw-findings" hidden></div>
+                    <details id="agfo-cw-chat" class="agfo-cw-chat">
+                        <summary>Sohbetle revize et</summary>
+                        <div id="agfo-cw-chatlog" class="agfo-cw-chatlog"></div>
+                        <textarea id="agfo-cw-chatin" rows="2" placeholder="Örn. ikinci paragrafı kısalt"></textarea>
+                        <div class="agfo-cw-row">
+                            <button type="button" class="button button-primary" id="agfo-cw-chatsend">Gönder</button>
+                            <button type="button" class="button" id="agfo-cw-chatclear">Temizle</button>
+                        </div>
+                    </details>
+                    <?php endif; ?>
 
                     <div id="agfo-classic-content-status" class="agfo-classic-content-status is-idle" aria-live="polite">Henüz işlem yok.</div>
                 </div>
@@ -280,6 +315,7 @@ if ( ! class_exists( 'AGFO_AIM_Classic_Editor_Content' ) ) {
                     <div class="agfo-classic-content-secondary-actions">
                         <button type="button" class="button" id="agfo-classic-content-copy" disabled>Kopyala</button>
                         <button type="button" class="button" id="agfo-classic-content-undo" disabled>Geri Al</button>
+                        <button type="button" class="button" id="agfo-cw-prev" disabled>Önceki Sonuç</button>
                         <button type="button" class="button" id="agfo-classic-content-speak" disabled>Sonucu Seslendir</button>
                     </div>
                     <div class="agfo-classic-content-primary-actions">
@@ -290,6 +326,86 @@ if ( ! class_exists( 'AGFO_AIM_Classic_Editor_Content' ) ) {
                     </div>
                 </footer>
             </section>
+            <?php
+        }
+
+        /** NEW 17.17.0: Yazım Atölyesi panels inside the Content Studio form. */
+        private static function render_workshop_panels(): void {
+            ?>
+                        <div class="agfo-cw-panel" data-panel="humanize" hidden>
+                            <div class="agfo-cw-row"><label class="agfo-cw-inline"><span>Dil</span><select class="agfo-cw-lang"></select></label></div>
+                            <div id="agfo-cw-modes" class="agfo-cw-chips" role="group" aria-label="Mod"></div>
+                        </div>
+
+                        <div class="agfo-cw-panel" data-panel="style" hidden>
+                            <div class="agfo-classic-content-grid agfo-cw-grid-five">
+                                <label><span>Kaynak</span>
+                                    <select id="agfo-cw-kind">
+                                        <option value="author">Yazar</option>
+                                        <option value="preset">Preset</option>
+                                        <option value="multi">Harman</option>
+                                        <option value="custom">Özel üslup</option>
+                                    </select>
+                                </label>
+                                <label class="agfo-cw-for-author"><span>Yazar</span><select id="agfo-cw-author"></select></label>
+                                <label><span>Dil</span><select class="agfo-cw-lang"></select></label>
+                                <label><span>Örnek bölüm</span><select id="agfo-cw-category"></select></label>
+                                <label><span>Sahne odağı</span><select id="agfo-cw-focus"></select></label>
+                            </div>
+                            <div id="agfo-cw-presets" class="agfo-cw-checks agfo-cw-for-preset" hidden></div>
+                            <label class="agfo-cw-block agfo-cw-for-custom" hidden><span>Üslup tanımı</span><textarea id="agfo-cw-custom" rows="3"></textarea></label>
+                            <div class="agfo-classic-content-grid agfo-classic-content-grid-two">
+                                <label><span>Bağlam</span><textarea id="agfo-cw-context" rows="2" placeholder="Karakterler, zaman, mekân, önceki olay"></textarea></label>
+                                <label><span>Ek talimat</span><textarea id="agfo-cw-extra" rows="2"></textarea></label>
+                            </div>
+                            <div class="agfo-classic-content-flags">
+                                <label class="agfo-cw-for-preset" hidden><input type="checkbox" id="agfo-cw-anti" checked> Anti-AI kuralları</label>
+                                <label><input type="checkbox" id="agfo-cw-preclean"> Önce kupkuru temizle</label>
+                                <label><input type="checkbox" id="agfo-cw-autofix" checked> Sonra denetle ve onar</label>
+                            </div>
+                            <details id="agfo-cw-refbox" class="agfo-cw-refbox agfo-cw-for-author">
+                                <summary>Referans metni <small id="agfo-cw-ref-meta"></small></summary>
+                                <textarea id="agfo-cw-ref" rows="8"></textarea>
+                                <div class="agfo-cw-row">
+                                    <button type="button" class="button" id="agfo-cw-ref-save">Referansı kaydet</button>
+                                    <button type="button" class="button" id="agfo-cw-ref-reset" hidden>Gömülü metne dön</button>
+                                    <button type="button" class="button-link-delete" id="agfo-cw-author-del" hidden>Yazarı sil</button>
+                                    <span class="agfo-cw-grow"></span>
+                                    <input type="text" id="agfo-cw-author-new" placeholder="Yeni yazar">
+                                    <button type="button" class="button" id="agfo-cw-author-add">Ekle</button>
+                                </div>
+                            </details>
+                        </div>
+
+                        <div class="agfo-cw-panel" data-panel="audit" hidden>
+                            <div class="agfo-cw-verifybar">
+                                <button type="button" class="button button-primary" id="agfo-cw-verify">İddiaları doğrula</button>
+                                <label><input type="checkbox" id="agfo-cw-verify-web" checked> Web kaynaklarıyla</label>
+                                <details class="agfo-cw-settings">
+                                    <summary>Ayarlar</summary>
+                                    <div class="agfo-cw-settings-body">
+                                        <label><span>Metnin geçtiği yıl</span><input type="number" id="agfo-cw-fact-year" min="1900" max="9999"></label>
+                                        <label><span>Sertlik</span>
+                                            <select id="agfo-cw-fact-hard">
+                                                <option value="makul">Makul</option>
+                                                <option value="sert">Sert</option>
+                                                <option value="serbest">Serbest</option>
+                                            </select>
+                                        </label>
+                                        <label class="agfo-cw-span2"><span>Not</span><input type="text" id="agfo-cw-fact-note" placeholder="Örn. Panlektik kavramı yazarın kendi kavramıdır"></label>
+                                    </div>
+                                </details>
+                            </div>
+                            <div class="agfo-cw-row">
+                                <button type="button" class="button" id="agfo-cw-audit-style">Tarz denetimi</button>
+                                <button type="button" class="button" id="agfo-cw-audit-ai">Yapay zekâ izi</button>
+                                <button type="button" class="button" id="agfo-cw-audit-neg">Olumsuz cümle</button>
+                                <span class="agfo-cw-grow"></span>
+                                <button type="button" class="button" id="agfo-cw-fix" disabled>Bulunanları onar</button>
+                                <input type="text" id="agfo-cw-nums" placeholder="Cümle no: 3, 7 ya da hepsi">
+                                <button type="button" class="button" id="agfo-cw-sentfix">Düzelt</button>
+                            </div>
+                        </div>
             <?php
         }
 

@@ -3,7 +3,7 @@
  * Plugin Name: AGFO AI Manager
  * Plugin URI: https://agfocert.com/
  * Description: AI Model Yönetimi + Multi-Source Benchmark
- * Version: 17.16.0
+ * Version: 17.18.3
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: AGFOCERT
@@ -16,7 +16,7 @@
  */
 if (!defined('ABSPATH')) exit;
 
-define('AGFO_AIM_VERSION',    '17.16.0');
+define('AGFO_AIM_VERSION',    '17.18.3');
 define('AGFO_AIM_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('AGFO_AIM_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('AGFO_AIM_DATA_DIR',   AGFO_AIM_PLUGIN_DIR . 'data/');
@@ -68,6 +68,7 @@ require_once AGFO_AIM_PLUGIN_DIR . 'includes/tts/class-tts-catalog.php';
 require_once AGFO_AIM_PLUGIN_DIR . 'includes/tts/class-openrouter-tts-catalog.php'; // NEW 17.15.0
 require_once AGFO_AIM_PLUGIN_DIR . 'includes/tts/class-speech-long.php';
 require_once AGFO_AIM_PLUGIN_DIR . 'includes/content/class-content-prompt-library.php';
+require_once AGFO_AIM_PLUGIN_DIR . 'includes/content/class-content-workshop.php'; // NEW 17.17.0
 require_once AGFO_AIM_PLUGIN_DIR . 'includes/content/class-content-context.php';
 require_once AGFO_AIM_PLUGIN_DIR . 'includes/content/class-content-transformer.php';
 require_once AGFO_AIM_PLUGIN_DIR . 'includes/editor/class-classic-editor-tts.php';
@@ -135,6 +136,7 @@ add_action('plugins_loaded', function () {
     }
     if (class_exists('AGFO_AIM_Content_Transformer')) {
         AGFO_AIM_Content_Transformer::register_hooks();
+        AGFO_AIM_Content_Workshop::register_hooks(); // NEW 17.17.0
     }
     if (class_exists('AGFO_AIM_Classic_Editor_TTS')) {
         AGFO_AIM_Classic_Editor_TTS::register_hooks();
