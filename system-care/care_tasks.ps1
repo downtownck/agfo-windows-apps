@@ -1,5 +1,5 @@
 param(
- [Parameter(Mandatory=$true)][ValidateSet('driver-scan','driver-install','devices','drivers-list','driver-backup','app-scan','app-update','temp-preview','temp-clean','component-analyze','component-clean','health-scan','health-repair','system-info','restore-point','recycle-paths','driver-analyze','appx-list','appx-remove','phantom-list','phantom-remove','controller-list','controller-reset','bt-restart','tweak-read','tweak-write','dns-list','dns-flush','explorer-restart','vpn-status','hw-inventory','disk-health','pnp-list','pnp-action','overview','sensors','oem-info','nvidia-info','nvidia-uninstall','nvidia-remove-packages','sig-check','lenovo-scan','lenovo-install','dell-scan','dell-install','proc-list','proc-kill','svc-list','svc-action','startup-list','startup-set','net-scan','nic-speed-set','dns-bench','amd-diag','amd-backup','amd-remove-packages','amd-restore','hpia-drivers','driverstore-list','driverstore-delete','driverstore-export','vive-run')][string]$Action,
+ [Parameter(Mandatory=$true)][ValidateSet('driver-scan','driver-install','devices','drivers-list','driver-backup','app-scan','app-update','temp-preview','temp-clean','component-analyze','component-clean','health-scan','health-repair','system-info','restore-point','recycle-paths','driver-analyze','appx-list','appx-remove','phantom-list','phantom-remove','controller-list','controller-reset','bt-restart','tweak-read','tweak-write','dns-list','dns-flush','explorer-restart','vpn-status','hw-inventory','disk-health','pnp-list','pnp-action','overview','sensors','oem-info','nvidia-info','nvidia-uninstall','nvidia-remove-packages','sig-check','lenovo-scan','lenovo-install','dell-scan','dell-install','proc-list','proc-kill','svc-list','svc-action','startup-list','startup-set','net-scan','nic-speed-set','dns-bench','amd-diag','amd-backup','amd-remove-packages','amd-restore','hpia-drivers','driverstore-list','driverstore-delete','driverstore-export','vive-run','nvlog-status','nvlog-block','nvlog-unblock','nvlog-guard-on','nvlog-guard-off')][string]$Action,
  [string]$BackupPath = '',
  [string]$UpdateIds = '',
  [string]$Paths = '',
@@ -12,7 +12,9 @@ param(
  [ValidateSet('','enable','disable','restart','remove')][string]$PnpOp = '',
  [ValidateSet('yes','no')][string]$IncludeBios = 'no',
  [string]$ItemsB64 = '',
- [ValidateSet('','start','stop','restart','auto','manual','disabled','enable','disable','kill','killtree')][string]$Op = ''
+ [ValidateSet('','start','stop','restart','auto','manual','disabled','enable','disable','kill','killtree')][string]$Op = '',
+ [int]$Seconds = 15,
+ [int]$ThresholdMBh = 500
 )
 # AGFO System Care 4.0 gorev motoru.
 # Insan icin satirlar ASCII Turkce; uygulamanin okudugu kayitlar '@@' onekli tek satir JSON olarak yazilir.
@@ -438,6 +440,33 @@ $StartupApprovedKeys = @{
 function StartupEnabled([string]$scope,[string]$name) {
  try { $v=(Get-ItemProperty -LiteralPath $StartupApprovedKeys[$scope] -Name $name -ErrorAction Stop).$name; if($v -is [byte[]] -and $v.Length -gt 0) { return (($v[0] -band 1) -eq 0) } } catch {}
  return $true
+}
+
+# ---- 4.7 NVIDIA nvlog yazma bekcisi (NVDisplay.Container / _nvtopps)
+$NvSvc='NVDisplay.ContainerLocalSystem'
+$NvKey='HKLM:\SYSTEM\CurrentControlSet\Services\NVDisplay.ContainerLocalSystem\Parameters\LocalSystem\_nvtopps'
+$NvNct=Join-Path $env:ProgramData 'NVIDIA Corporation\nvtopps\nct'
+$NvGuardDir=Join-Path $env:ProgramData 'AGFO\NvLogGuard'
+$NvTaskPath='\AGFO\'; $NvTaskName='NVIDIA nvlog Guard'
+function NvSample {
+ $h=@{}
+ foreach($p in @(Get-CimInstance Win32_Process -Filter "Name='NVDisplay.Container.exe'" -ErrorAction SilentlyContinue)) { if($null -ne $p.WriteTransferCount) { $h[[int]$p.ProcessId]=[double]$p.WriteTransferCount } }
+ if(-not $h.Count) { foreach($p in @(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "Name LIKE 'NVDisplay.Container%'" -ErrorAction SilentlyContinue)) { $h[[int]$p.IDProcess]=[double]$p.IOWriteBytesPersec } }
+ return $h
+}
+function NvRate([int]$sec) {
+ $a=NvSample; if(-not $a.Count) { return $null }
+ Start-Sleep -Seconds $sec
+ $b=NvSample; $d=0.0; $m=0
+ foreach($k in $a.Keys) { if($b.ContainsKey($k) -and $b[$k] -ge $a[$k]) { $d+=$b[$k]-$a[$k]; $m++ } }
+ if(-not $m) { return $null }
+ return [math]::Round($d/1MB*3600/$sec,1)
+}
+function NvBlocked { try { return ([int](Get-ItemProperty -LiteralPath $NvKey -Name DisableLoad -ErrorAction Stop).DisableLoad -eq 1) } catch { return $false } }
+function NvRestart {
+ Stop-Service -Name $NvSvc -Force -ErrorAction Stop
+ Get-ChildItem -LiteralPath $NvNct -Filter 'nvlog.nvlgstg*' -File -Force -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+ Start-Service -Name $NvSvc -ErrorAction Stop
 }
 
 switch($Action) {
@@ -1034,6 +1063,77 @@ switch($Action) {
   foreach($d in (Cim Win32_PnPSignedDriver)) { if([string]$d.DriverProviderName -like 'NVIDIA*' -and $d.InfName) { $pk+=[ordered]@{inf=[string]$d.InfName;name=(Txt $d.DeviceName);cls=(Txt $d.DeviceClass);ver=(Txt $d.DriverVersion)} } }
   EmitD ([ordered]@{type='nvinfo';gpus=$gpus;notebook=$nb;dch=$dch;build=[int]$os.BuildNumber;x64=[Environment]::Is64BitOperatingSystem;nvi2=$nvi2;sevenzip=$sz;ddu=$ddu;apps=$apps;packages=$pk})
   Write-Output ('Ekran kartlari: {0}' -f (($gpus | ForEach-Object { $_.name }) -join ', '))
+ }
+ 'nvlog-status' {
+  # Salt okuma: servis, NVDisplay.Container yazma hizi (Seconds saniye ornek), nvlog dosyasi, engel ve bekci durumu, bekci gunlugu.
+  $svc=Get-Service -Name $NvSvc -ErrorAction SilentlyContinue
+  $s=[ordered]@{exists=[bool]$svc;status=$(if($svc){[string]$svc.Status}else{''});start=$(if($svc){[string]$svc.StartType}else{''})}
+  $sec=[math]::Max(2,[math]::Min(120,$Seconds))
+  $rate=$null
+  if($svc -and [string]$svc.Status -eq 'Running') { $rate=NvRate $sec }
+  $f=[ordered]@{path=(Join-Path $NvNct 'nvlog.nvlgstg');exists=$false;size=0;mtime=''}
+  try { $fi=Get-Item -LiteralPath $f.path -Force -ErrorAction Stop; $f.exists=$true; $f.size=[int64]$fi.Length; $f.mtime=$fi.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss') } catch {}
+  $g=[ordered]@{installed=$false;enabled=$false;last_run='';next_run='';threshold=0}
+  try {
+   $t=Get-ScheduledTask -TaskPath $NvTaskPath -TaskName $NvTaskName -ErrorAction Stop
+   $g.installed=$true; $g.enabled=([string]$t.State -ne 'Disabled')
+   $i=$t | Get-ScheduledTaskInfo
+   if($i.LastRunTime -and $i.LastRunTime.Year -gt 2000) { $g.last_run=$i.LastRunTime.ToString('yyyy-MM-dd HH:mm') }
+   if($i.NextRunTime) { $g.next_run=$i.NextRunTime.ToString('yyyy-MM-dd HH:mm') }
+   if([string]$t.Actions[0].Arguments -match '-ThresholdMBh (\d+)') { $g.threshold=[int]$Matches[1] }
+  } catch {}
+  if(-not $g.installed -and (Test-Path -LiteralPath (Join-Path $NvGuardDir 'nvlog_guard.ps1'))) { $g.installed=$true; $g.enabled=$true }   # gorev standart kullaniciya gorunmeyebilir
+  $log=@(); $lf=Join-Path $NvGuardDir 'guard.log'
+  if(Test-Path -LiteralPath $lf) { foreach($ln in @(Get-Content -LiteralPath $lf -Tail 30 -Encoding UTF8 -ErrorAction SilentlyContinue)) { try { $log+=(ConvertFrom-Json $ln) } catch {} } }
+  $drv=''; foreach($v in @(Cim Win32_VideoController)) { if([string]$v.PNPDeviceID -match 'VEN_10DE') { $drv=[string]$v.DriverVersion; break } }
+  EmitD ([ordered]@{type='nvlog';service=$s;seconds=$sec;rate_mb_h=$rate;readable=($null -ne $rate);file=$f;blocked=(NvBlocked);guard=$g;log=$log;driver=$drv})
+  if(-not $svc) { Write-Output 'NVIDIA Display Container servisi yok.' }
+  else { Write-Output ('NVDisplay.Container yazma: {0} MB/saat ({1} sn olcum) | engel: {2} | bekci: {3}' -f $(if($null -ne $rate){$rate}else{'?'}),$sec,(NvBlocked),$(if($g.installed){'kurulu'}else{'yok'})) }
+ }
+ 'nvlog-block' {
+  # _nvtopps eklentisini yukletmez (DisableLoad=1), servisi yeniden baslatir, nvlog dosyasini siler.
+  RequireAdmin
+  if(-not (Get-Service -Name $NvSvc -ErrorAction SilentlyContinue)) { Write-Output 'NVIDIA Display Container servisi yok.'; exit 2 }
+  New-Item -Path $NvKey -Force | Out-Null
+  New-ItemProperty -LiteralPath $NvKey -Name DisableLoad -PropertyType DWord -Value 1 -Force | Out-Null
+  NvRestart
+  if(Test-Path -LiteralPath $NvGuardDir) { Set-Content -LiteralPath (Join-Path $NvGuardDir 'blocked.flag') -Value '1' -Encoding ASCII }
+  Write-Output 'Engellendi: _nvtopps yuklenmeyecek, servis yeniden baslatildi, nvlog dosyasi silindi.'
+ }
+ 'nvlog-unblock' {
+  RequireAdmin
+  if(Test-Path -LiteralPath $NvKey) { Remove-Item -LiteralPath $NvKey -Recurse -Force }
+  Remove-Item -LiteralPath (Join-Path $NvGuardDir 'blocked.flag') -Force -ErrorAction SilentlyContinue
+  if(Get-Service -Name $NvSvc -ErrorAction SilentlyContinue) { NvRestart }
+  Write-Output 'Engel kaldirildi: _nvtopps yeniden yukleniyor.'
+ }
+ 'nvlog-guard-on' {
+  # Bekci betigini yalniz yonetici/SYSTEM yazabilen klasore kopyalar; SYSTEM gorevi: acilistan 3 dk sonra ve 30 dakikada bir.
+  RequireAdmin
+  $src=Join-Path $PSScriptRoot 'nvlog_guard.ps1'
+  if(-not (Test-Path -LiteralPath $src)) { Write-Output 'nvlog_guard.ps1 bulunamadi.'; exit 2 }
+  $th=[math]::Max(50,[math]::Min(100000,$ThresholdMBh))
+  New-Item -ItemType Directory -Path $NvGuardDir -Force | Out-Null
+  & icacls.exe $NvGuardDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+  if($LASTEXITCODE -ne 0) { Write-Output 'Klasor izinleri ayarlanamadi.'; exit 1 }
+  $dst=Join-Path $NvGuardDir 'nvlog_guard.ps1'
+  Copy-Item -LiteralPath $src -Destination $dst -Force
+  if(NvBlocked) { Set-Content -LiteralPath (Join-Path $NvGuardDir 'blocked.flag') -Value '1' -Encoding ASCII }
+  $ps=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  $act=New-ScheduledTaskAction -Execute $ps -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -ThresholdMBh {1}' -f $dst,$th)
+  $t1=New-ScheduledTaskTrigger -AtStartup; $t1.Delay='PT3M'
+  $t2=New-ScheduledTaskTrigger -Once -At ((Get-Date).AddMinutes(30)) -RepetitionInterval (New-TimeSpan -Minutes 30)
+  $pr=New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+  $st=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+  Register-ScheduledTask -TaskPath $NvTaskPath -TaskName $NvTaskName -Action $act -Trigger @($t1,$t2) -Principal $pr -Settings $st -Description 'AGFO System Care: NVDisplay.Container nvlog yazma bekcisi' -Force | Out-Null
+  Start-ScheduledTask -TaskPath $NvTaskPath -TaskName $NvTaskName
+  Write-Output ('Bekci kuruldu: esik {0} MB/saat, acilista ve 30 dakikada bir. Ilk olcum basladi (1 dk).' -f $th)
+ }
+ 'nvlog-guard-off' {
+  RequireAdmin
+  try { Unregister-ScheduledTask -TaskPath $NvTaskPath -TaskName $NvTaskName -Confirm:$false -ErrorAction Stop } catch {}
+  if(Test-Path -LiteralPath $NvGuardDir) { Remove-Item -LiteralPath $NvGuardDir -Recurse -Force }
+  Write-Output ('Bekci kaldirildi. Engel {0}.' -f $(if(NvBlocked){'acik kaldi ("Geri al" ile kaldirilir)'}else{'kapali'}))
  }
  'nvidia-uninstall' {
   # NVIDIA'nin kendi kaldiricisi (belgelenmis sessiz parametreler): Display.Driver -silent -n

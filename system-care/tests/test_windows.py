@@ -192,6 +192,15 @@ if o:
 code, lines, bad = ps('nvidia-info')
 nvr = hw.parse_records(lines, 'nvinfo')
 check('ps.nvidia-info', code == 0 and not bad and nvr and isinstance(nvr[0].get('gpus'), list) and nvr[0]['gpus'], (code, nvr[:1]))
+code, lines, bad = ps('nvlog-status', Seconds='2')                  # 4.7: salt okuma; CI makinesinde NVIDIA servisi yok
+nlr = hw.parse_records(lines, 'nvlog')
+check('ps.nvlog-status', code == 0 and not bad and nlr and isinstance(nlr[0].get('service'), dict) and isinstance(nlr[0].get('guard'), dict)
+      and nlr[0].get('seconds') == 2 and nlr[0].get('blocked') in (True, False), (code, nlr[:1], lines[-5:]))
+if nlr:
+    import care_nvlog as _nl
+    check('nvlog.analyze_real', _nl.analyze(nlr[0], '') and _nl.state(nlr[0], '')[0], nlr[0])
+code, lines, _bad = ps('nvlog-block')
+check('ps.nvlog-block_needs_admin_or_service', code in (740, 2), (code, lines[-3:]))   # CI yonetici olsa bile servis yok -> 2; degisiklik yapmaz
 data = oem.load_nv_data(ROOT / 'assets' / 'nvidia-data.json')
 pf, _k = oem.nv_pfid(data, 'NVIDIA GeForce RTX 4070', False)
 try:

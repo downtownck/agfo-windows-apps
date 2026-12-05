@@ -1772,4 +1772,46 @@ def vive_names_areas_notes():
     assert vv.load_notes(d) == {}
 
 
+@test
+def nvlog_guard():
+    """4.7: NVIDIA nvlog yazma bekcisi — sorunlu surum, hiz esikleri, durum etiketi, bekci gunlugu; PS eylemleri ve yetki modeli; bekci betigi."""
+    import care_nvlog as nl
+    assert nl.rate_text(30720) == '30.0 GB/saat' and nl.rate_text(450.4) == '450 MB/saat' and nl.rate_text(2.5) == '2.5 MB/saat' and nl.rate_text(None) == '-'
+    assert nl.size_text(3 << 30) == '3.0 GB' and nl.size_text(0) == '0'
+    assert nl.driver_note('621.24') == 'sorunlu sürüm' and nl.driver_note('621.35').startswith('hotfix') and nl.driver_note('621.01') == ''
+    assert nl.analyze({'service': {'exists': False}})[0][1] == 'NVIDIA Display Container servisi yok'
+    hot = {'service': {'exists': True, 'status': 'Running'}, 'seconds': 15, 'rate_mb_h': 30000.0, 'readable': True,
+           'file': {'exists': True, 'size': 2 << 30, 'mtime': '2026-12-05 09:00:00'}, 'blocked': False, 'guard': {'installed': False}, 'log': []}
+    f = nl.analyze(hot, '621.24')
+    assert f[0][0] == 'sorun' and f[0][1].startswith('Sürücü 621.24') and any(lv == 'sorun' and 'çok yazıyor' in t for lv, t, _d in f), f
+    assert nl.state(hot, '621.24') == ('Çok yazıyor: 29.3 GB/saat', 'warn')
+    ok = dict(hot, rate_mb_h=0.0, blocked=True, guard={'installed': True, 'enabled': True, 'threshold': 500, 'last_run': '2026-12-05 09:30'})
+    assert nl.state(ok, '621.24') == ('Engelli · bekçi açık', 'ok')
+    assert any(t == 'Bekçi: çalışıyor' for _l, t, _d in nl.analyze(ok)) and any(t.startswith('Yazma normal') for _l, t, _d in nl.analyze(ok))
+    assert nl.analyze(dict(hot, rate_mb_h=None, readable=False))[0][1] == 'Yazma hızı okunamadı'
+    rows = nl.guard_log_rows([{'t': '2026-12-05 08:00', 'ev': 'measure', 'mbh': 3.1}, {'t': '2026-12-05 08:30', 'ev': 'reapply', 'mbh': 28000}, 'bozuk'])
+    assert rows[0][1] == 'engel yeniden uygulandı' and rows[0][2] == '27.3 GB/saat' and rows[1] == ('2026-12-05 08:00', 'ölçüm', '3.1 MB/saat'), rows
+    ps1 = (ROOT / 'care_tasks.ps1').read_text(encoding='utf-8')
+    head = ps1.split(')][string]$Action')[0]
+    app = app_source()
+    acts = ('nvlog-status', 'nvlog-block', 'nvlog-unblock', 'nvlog-guard-on', 'nvlog-guard-off')
+    adm = app.split('ADMIN_ACTIONS = ')[1].split('\n')[0]
+    for act in acts:
+        assert "'%s'" % act in head and ("\n '%s' {" % act) in ps1, act
+        assert "'%s'" % act in app.split('INTERNAL_PS_ACTIONS = ')[1].split('\n')[0], act
+        body = ps1.split("\n '%s' {" % act)[1].split("\n '")[0]
+        assert (('RequireAdmin' in body) == (act != 'nvlog-status')) and (("'%s'" % act in adm) == (act != 'nvlog-status')), act
+    assert '[int]$Seconds = 15' in ps1 and '[int]$ThresholdMBh = 500' in ps1
+    assert r"Services\NVDisplay.ContainerLocalSystem\Parameters\LocalSystem\_nvtopps" in ps1 and "'nvlog.nvlgstg*'" in ps1
+    on = ps1.split("\n 'nvlog-guard-on' {")[1].split("\n '")[0]
+    assert "'*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX'" in on and '/inheritance:r' in on   # kullanici betigi degistiremez
+    assert "-UserId 'SYSTEM'" in on and 'RepetitionInterval (New-TimeSpan -Minutes 30)' in on and "Delay='PT3M'" in on
+    g = (ROOT / 'nvlog_guard.ps1').read_text(encoding='utf-8')
+    assert 'param([int]$ThresholdMBh = 500' in g and 'DisableLoad -PropertyType DWord -Value 1' in g and "'reapply'" in g and 'Win32_PerfRawData_PerfProc_Process' in g
+    assert all(ord(ch) < 128 for ch in g), 'bekci betigi ASCII olmali'
+    assert 'NVIDIA nvlog Guard' in (ROOT / 'Kaldir.cmd').read_text(encoding='utf-8')
+    src = (ROOT / 'sc_vendor.py').read_text(encoding='utf-8')
+    assert 'self._nvlog_build(f)' in src and "ps_cmd('nvlog-status'" in src
+
+
 print('PASS core: %d test (%s)' % (len(PASSED), ', '.join(PASSED)))

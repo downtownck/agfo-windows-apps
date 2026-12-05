@@ -7,6 +7,12 @@
 
 İlk açılışta **Motorlar** sekmesindeki "Eksik motorları kur" düğmesine basın.
 
+## 4.7'de ne değişti — NVIDIA SSD yazma bekçisi
+**Donanım › NVIDIA › SSD yazma bekçisi (nvlog):** 621.14 ve 621.24 sürücülerinde NVDisplay.Container.exe (NVIDIA Display Container LS servisi) boşta bile `nvlog.nvlgstg` dosyasını sürekli yeniden yazıyor; raporlarda saatte ~30 GB. 621.35 hotfix'i bazı bilgisayarlarda yazmayı yalnız bir süre azaltıyor.
+- **Ölç:** NVDisplay.Container'ın yazma hızını 15 saniye ölçer (MB/GB saat), nvlog dosyasının boyutu, sürücü sürümü (sorunlu / hotfix), engel ve bekçi durumu.
+- **Engelle:** dosyayı yazan `_nvtopps` eklentisini yükletmez (`DisableLoad=1`), servisi yeniden başlatır, nvlog dosyasını siler. **Geri al** eski haline döndürür.
+- **Bekçi:** System Care kapalıyken de çalışan Windows görevi (SYSTEM): açılıştan 3 dk sonra ve 30 dakikada bir 1 dakika ölçer; eşik (varsayılan 500 MB/saat) aşılırsa engeller, sürücü güncellemesi engeli silerse yeniden uygular. Bekçi günlüğü sekmede görünür. Betik yalnız yönetici/SYSTEM'in yazabildiği `%ProgramData%\AGFO\NvLogGuard` klasöründe durur; `Kaldir.cmd` görevi de siler.
+
 ## 4.6'da ne değişti — Windows özellikleri (ViVeTool)
 **Sistem › Windows özellikleri:** açık kaynak ViVeTool (thebookisclosed/ViVe, GPL-3.0) ile Windows'un kademeli açtığı ya da gizli tuttuğu özellikleri kimlik numarasıyla (ID) yönetir.
 - **ViVeTool'u indir:** resmi GitHub sürümü (v0.3.4) indirilir, SHA-256 ile doğrulanır; işlemciye göre Intel/AMD ya da ARM64 paketi seçilir. Program System Care paketinde dağıtılmaz.

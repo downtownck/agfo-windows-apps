@@ -2,6 +2,7 @@
 """AGFO System Care — 4.1 Uretici destegi ve NVIDIA sayfalari. App sinifinin parcasi (mixin); yardimcilar care_oem'de."""
 from sc_base import *  # noqa: F401,F403
 import care_oem as oem  # noqa: E402
+import care_nvlog as nvl  # noqa: E402
 
 
 class VendorPage:
@@ -225,6 +226,7 @@ class VendorPage:
         self.btn(ub, 'NVIDIA kaldırıcısıyla kaldır', lambda: self.nv_uninstall('nvi2'), 'ghost')
         self.btn(ub, 'Sürücü paketlerini Windows\'tan sil', lambda: self.nv_uninstall('packages'), 'ghost')
         self.btn(ub, 'DDU ile derin temizlik…', self.nv_ddu, 'danger')
+        self._nvlog_build(f)
         tf = ttk.Frame(f, style='Card.TFrame'); tf.pack(fill='both', expand=True, padx=16, pady=8)
         self.nv_tree = ttk.Treeview(tf, columns=('val',), show='tree', selectmode='browse')
         self.nv_tree.column('#0', width=int(300 * self.scale), stretch=False); self.nv_tree.column('val', width=int(700 * self.scale))
@@ -304,6 +306,10 @@ class VendorPage:
             t.insert('', 'end', iid='p', text='NVIDIA sürücü paketleri (Windows deposu)', values=('',), open=False, tags=('sec',))
             for i, p in enumerate(info['packages']):
                 t.insert('p', 'end', iid='p%d' % i, text=p.get('inf', ''), values=('%s · %s · %s' % (p.get('name', ''), p.get('cls', ''), p.get('ver', '')),))
+        if self.nv_gpu and self.nvlog_rec is None:
+            v = nvl.driver_note(cur)
+            self.nvlog_state.set(('Sürücü %s: %s — "Ölç"e basın' % (cur, v)) if v else 'Ölçülmedi')
+            self.nvlog_state_lbl.configure(fg=WARN if v else MUTED)
         if not self.nv_gpu:
             self.nv_state.set('NVIDIA ekran kartı yok' if info else '')
             self.nv_state_lbl.configure(fg=MUTED)
@@ -314,6 +320,97 @@ class VendorPage:
         else:
             self.nv_state.set('Kurulu: %s' % (cur or '?'))
             self.nv_state_lbl.configure(fg=ACCENT)
+
+    # ------------------------------------------------------------------ 4.7 NVIDIA nvlog SSD yazma bekcisi
+    def _nvlog_build(self, f):
+        hb = tk.Frame(f, bg=PANEL); hb.pack(fill='x', padx=16, pady=(12, 2))
+        tk.Label(hb, text='SSD yazma bekçisi (nvlog)', fg=FG, bg=PANEL, font=('Segoe UI', 10, 'bold')).pack(side='left')
+        self.nvlog_state = tk.StringVar(value='Ölçülmedi')
+        self.nvlog_state_lbl = tk.Label(hb, textvariable=self.nvlog_state, fg=MUTED, bg=PANEL2, font=('Segoe UI', 9, 'bold'), padx=10, pady=3)
+        self.nvlog_state_lbl.pack(side='left', padx=(10, 0))
+        bb = tk.Frame(f, bg=PANEL); bb.pack(fill='x', padx=16)
+        self.btn(bb, 'Ölç', self.nvlog_scan, 'go')
+        self.btn(bb, 'Engelle', self.nvlog_block, 'normal')
+        self.btn(bb, 'Geri al', self.nvlog_unblock, 'ghost')
+        self.btn(bb, 'Bekçiyi aç', self.nvlog_guard_on, 'normal')
+        self.btn(bb, 'Bekçiyi kapat', self.nvlog_guard_off, 'ghost')
+        tk.Label(bb, text='Eşik (MB/saat):', fg=FG, bg=PANEL, font=('Segoe UI', 9)).pack(side='left', padx=(10, 4))
+        self.nvlog_threshold = tk.StringVar(value=str(nvl.DEFAULT_THRESHOLD_MBH))
+        ttk.Combobox(bb, textvariable=self.nvlog_threshold, values=[str(x) for x in nvl.THRESHOLDS], width=6, state='readonly').pack(side='left')
+        lf = ttk.Frame(f, style='Card.TFrame'); lf.pack(fill='x', padx=16, pady=(6, 0))
+        self.nvlog_tree = ttk.Treeview(lf, columns=('val',), show='tree', selectmode='browse', height=6)
+        self.nvlog_tree.column('#0', width=int(380 * self.scale), stretch=False); self.nvlog_tree.column('val', width=int(620 * self.scale))
+        self.nvlog_tree.pack(fill='x')
+        self.nvlog_tree.tag_configure('sec', font=('Segoe UI', 10, 'bold'))
+        for lv, col in (('sorun', BAD_C), ('dikkat', WARN), ('tamam', OK_C)):
+            self.nvlog_tree.tag_configure(lv, foreground=col)
+        self.nvlog_rec = None
+
+    def nvlog_scan(self, quiet=False, seconds=15):
+        def done(job):
+            recs = [r for r in job.data if r.get('type') == 'nvlog']
+            if recs:
+                self._nvlog_set(recs[0])
+        self.start([Job('NVIDIA yazma ölçümü (%d sn)' % seconds, cmd=ps_cmd('nvlog-status', Seconds=str(seconds)), on_done=done, show_output=True)], quiet=quiet)
+
+    def _nvlog_driver(self, rec=None):
+        rec = rec if rec is not None else (self.nvlog_rec or {})
+        return oem.nv_version(rec.get('driver')) or (oem.nv_version(self.nv_gpu.get('driver')) if getattr(self, 'nv_gpu', None) else '')
+
+    def _nvlog_set(self, rec):
+        self.nvlog_rec = rec
+        drv = self._nvlog_driver(rec)
+        t = self.nvlog_tree
+        t.delete(*t.get_children())
+        for i, (lv, title, det) in enumerate(nvl.analyze(rec, drv)):
+            t.insert('', 'end', iid='f%d' % i, text=title, values=(det,), tags=(lv,))
+        rows = nvl.guard_log_rows(rec.get('log'))
+        if rows:
+            t.insert('', 'end', iid='log', text='Bekçi günlüğü', values=('',), open=False, tags=('sec',))
+            for i, (tm, ev, det) in enumerate(rows):
+                t.insert('log', 'end', iid='l%d' % i, text='%s  %s' % (tm, ev), values=(det,))
+        txt, col = nvl.state(rec, drv)
+        self.nvlog_state.set(txt)
+        self.nvlog_state_lbl.configure(fg={'ok': OK_C, 'warn': WARN}.get(col, MUTED))
+
+    def _nvlog_need_service(self):
+        if self.nvlog_rec is not None and not (self.nvlog_rec.get('service') or {}).get('exists'):
+            messagebox.showinfo('NVIDIA', 'NVIDIA Display Container servisi yok; engellenecek bir şey bulunmuyor.')
+            return False
+        return True
+
+    def _nvlog_admin(self, title, action, **kw):
+        self.start([Job(title, cmd=ps_cmd(action, **kw), cancel_ok=False, on_done=lambda j: self.nvlog_scan(seconds=10))])
+
+    def nvlog_block(self):
+        if not self._nvlog_need_service():
+            return
+        if not messagebox.askyesno('Engelle', 'NVIDIA Display Container\'ın nvlog dosyasını yazan _nvtopps eklentisi devre dışı bırakılacak, servis '
+                                   'yeniden başlatılacak ve nvlog dosyası silinecek. Ekran birkaç saniye titreyebilir.\n\n"Geri al" ile eski haline döner. '
+                                   'Yönetici onayı (UAC) istenecek. Devam?'):
+            return
+        self._nvlog_admin('NVIDIA nvlog engelle', 'nvlog-block')
+
+    def nvlog_unblock(self):
+        if not messagebox.askyesno('Geri al', '_nvtopps eklentisi yeniden yüklenecek ve servis yeniden başlatılacak.\n'
+                                   'Bekçi açıksa yazma eşiği aşınca yeniden engeller. Devam?'):
+            return
+        self._nvlog_admin('NVIDIA nvlog engelini kaldır', 'nvlog-unblock')
+
+    def nvlog_guard_on(self):
+        if not self._nvlog_need_service():
+            return
+        th = self.nvlog_threshold.get() or str(nvl.DEFAULT_THRESHOLD_MBH)
+        if not messagebox.askyesno('Bekçiyi aç', 'Windows görevi kurulacak: açılıştan 3 dakika sonra ve 30 dakikada bir NVDisplay.Container\'ın yazma '
+                                   'hızını 1 dakika ölçer; %s MB/saat aşılırsa engeller. Sürücü güncellemesi engeli silerse yeniden uygular. '
+                                   'System Care kapalıyken de çalışır.\n\nYönetici onayı (UAC) istenecek. Devam?' % th):
+            return
+        self._nvlog_admin('NVIDIA nvlog bekçisini kur', 'nvlog-guard-on', ThresholdMBh=th)
+
+    def nvlog_guard_off(self):
+        if not messagebox.askyesno('Bekçiyi kapat', 'Bekçi görevi ve klasörü silinecek. Engel açıksa açık kalır. Devam?'):
+            return
+        self._nvlog_admin('NVIDIA nvlog bekçisini kaldır', 'nvlog-guard-off')
 
     def nv_open_site(self):
         self._open_url((self.nv_latest or {}).get('details') or oem.NV_DRIVER_PAGE)

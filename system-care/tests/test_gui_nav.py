@@ -466,6 +466,27 @@ captured.clear(); app.nv_minimal.set(False); app.nv_install()
 check('nv.install_chain', [j.title for j in captured] == ['NVIDIA sürücüsünü indir', 'İmza denetimi'] and 'sig-check' in captured[1].cmd, [j.title for j in captured])
 captured.clear(); app.nv_ddu()
 check('nv.ddu_install', captured and 'Wagnardsoft.DisplayDriverUninstaller' in captured[0].cmd)
+# 4.7 nvlog bekcisi
+check('nvlog.idle_state', app.nvlog_state.get() == 'Ölçülmedi', app.nvlog_state.get())
+captured.clear(); app.nvlog_scan()
+check('nvlog.scan_cmd', captured and 'nvlog-status' in captured[0].cmd and '15' in captured[0].cmd, captured and captured[0].cmd)
+app._nvlog_set({'type': 'nvlog', 'service': {'exists': True, 'status': 'Running'}, 'seconds': 15, 'rate_mb_h': 30000.0, 'readable': True,
+                'file': {'exists': True, 'size': 2147483648, 'mtime': '2026-12-05 09:00:00'}, 'blocked': False, 'guard': {'installed': False},
+                'log': [{'t': '2026-12-05 08:30', 'ev': 'measure', 'mbh': 3.0}], 'driver': '32.0.16.2124'})
+nvl_rows = [app.nvlog_tree.item(i, 'text') for i in app.nvlog_tree.get_children()]
+check('nvlog.render', nvl_rows[0] == 'Sürücü 621.24: sorunlu sürüm' and nvl_rows[-1] == 'Bekçi günlüğü' and app.nvlog_state.get().startswith('Çok yazıyor'), (nvl_rows, app.nvlog_state.get()))
+import sc_vendor as _scv
+_ask = _scv.messagebox.askyesno
+_scv.messagebox.askyesno = lambda *a, **k: True
+try:
+    captured.clear(); app.nvlog_block()
+    check('nvlog.block_cmd', captured and 'nvlog-block' in captured[0].cmd, captured and captured[0].cmd)
+    captured.clear(); app.nvlog_threshold.set('1000'); app.nvlog_guard_on()
+    check('nvlog.guard_cmd', captured and 'nvlog-guard-on' in captured[0].cmd and '1000' in captured[0].cmd, captured and captured[0].cmd)
+    captured.clear(); app.nvlog_guard_off(); app.nvlog_unblock()
+    check('nvlog.off_unblock', [c for j in captured for c in j.cmd if c.startswith('nvlog-')] == ['nvlog-guard-off', 'nvlog-unblock'], [j.cmd for j in captured])
+finally:
+    _scv.messagebox.askyesno = _ask
 app.start = real_start
 shot('nvidia')
 

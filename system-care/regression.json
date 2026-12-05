@@ -1,6 +1,6 @@
 {
  "project": "agfo-system-care",
- "version": "4.6.2",
+ "version": "4.7.0",
  "contract_version": 3,
  "public_surfaces": {
   "tabs": [
@@ -78,6 +78,11 @@
    "nvidia-info",
    "nvidia-remove-packages",
    "nvidia-uninstall",
+   "nvlog-block",
+   "nvlog-guard-off",
+   "nvlog-guard-on",
+   "nvlog-status",
+   "nvlog-unblock",
    "oem-info",
    "overview",
    "phantom-list",
@@ -112,9 +117,11 @@
    "-Provisioned yes|no",
    "-InstanceIds <pipe list>",
    "-ForceRestorePoint yes|no",
-   "-PlanFile <JSON {ops:[...]} yolu; care_tweaks.py uretir>"
+   "-PlanFile <JSON {ops:[...]} yolu; care_tweaks.py uretir>",
+   "-Seconds <int, nvlog-status olcum suresi 2-120>",
+   "-ThresholdMBh <int, nvlog bekci esigi MB/saat 50-100000>"
   ],
-  "data_protocol": "@@ onekli tek satir JSON (type: dev | wu-driver | device | driver | recycle | controller | bt-radio | controller-reset | bt-service | read | write | dns-adapter)",
+  "data_protocol": "@@ onekli tek satir JSON (type: dev | wu-driver | device | driver | recycle | controller | bt-radio | controller-reset | bt-service | read | write | dns-adapter | nvlog)",
   "engines_winget": {
    "bleachbit": "BleachBit.BleachBit",
    "bcu": "Klocman.BulkCrapUninstaller",
@@ -860,6 +867,13 @@
    "purpose": "ViVeTool: sabit surum+SHA-256 indirme, ID dogrulama, /query ayristirma, sozluk arama, degisiklikten once /export, tek UAC, yalniz kendi ViVeTool.exe ve izinli komutlar; Windows CI da gercek ac/sorgula/sifirla; 4.6.2: onay kutulu coklu secim + listeler arasi esitleme, okunur ad/alan, AI aciklama (yalniz istenen ID, onbellek)",
    "type": "unit+gui+windows",
    "script": "tests/test_core.py::vive_tool, tests/test_gui_nav.py, tests/test_windows.py (vive.*)",
+   "required_for_package": true
+  },
+  {
+   "id": "SC-097",
+   "purpose": "NVIDIA nvlog SSD yazma bekcisi: NVDisplay.Container yazma hizi olcumu (Win32_Process / PerfProc yedegi), 621.14/621.24 sorunlu, 621.35 kismi; Engelle = _nvtopps DisableLoad=1 + servis yeniden baslatma + nvlog.nvlgstg* silme, Geri al = anahtar silme; bekci: yalniz SYSTEM/Yonetici yazabilen %ProgramData%\\AGFO\\NvLogGuard, SYSTEM gorevi acilis+3dk ve 30 dk, esik asilinca engelle / ayar silinmisse yeniden uygula; Kaldir.cmd gorevi siler",
+   "type": "unit+gui+windows",
+   "script": "tests/test_core.py::nvlog_guard, tests/test_gui_nav.py (nvlog.*), tests/test_windows.py (nvlog-status)",
    "required_for_package": true
   }
  ]
