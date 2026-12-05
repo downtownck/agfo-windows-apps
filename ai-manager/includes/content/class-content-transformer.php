@@ -221,7 +221,7 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
             $instruction_brief = false;
             if ( ! $from_scratch && ! $is_translation && $source_words > 0 && $source_words <= 30
                 && ! in_array( $template_id, [ 'proofread', 'shorten', 'summarize' ], true )
-                && self::looks_like_instruction( wp_strip_all_tags( $source_html ) ) ) {
+                && ( self::looks_like_instruction( wp_strip_all_tags( $source_html ) ) || self::looks_like_topic( $source_html, $source_words ) ) ) {
                 $from_scratch      = true;
                 $instruction_brief = true;
             }
@@ -647,6 +647,15 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
                 return new WP_Error( 'agfo_content_api', self::api_error_message( $decoded, $http_code ), [ 'http_code' => $http_code ] );
             }
             $raw = self::strip_reasoning( self::extract_text( $decoded ) );
+            // NEW 17.23.0: a reasoning model answered with its thinking (no tags). Ask once more for the final text
+            // only; on a router (FreeLLMAPI auto, OpenRouter auto) the retry may also reach another model.
+            if ( '' !== $raw && self::looks_like_reasoning( $raw ) ) {
+                if ( empty( $extra['reasoning_retry'] ) ) {
+                    $retry_system = $system . "\n\nOUTPUT RULE: Return only the final result. Never write your reasoning, analysis, plan or notes. Start directly with the content.";
+                    return self::call_model( $config, $retry_system, $user, $template, min( 12000, (int) ceil( $max_output_tokens * 1.5 ) ), $timeout, array_merge( $extra, [ 'reasoning_retry' => true ] ) );
+                }
+                return new WP_Error( 'agfo_content_reasoning_only', 'Model yalnız düşünme metni döndürdü, sonuç üretmedi. Başka bir model seçin.', [ 'http_code' => $http_code ] );
+            }
             if ( $raw === '' ) {
                 return new WP_Error( 'agfo_content_empty_response', 'AI geçerli bir metin sonucu döndürmedi.', [ 'http_code' => $http_code ] );
             }
@@ -669,11 +678,33 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
 
         /** NEW 17.7.0: reasoning models (DeepSeek-R1, QwQ …) may prefix the answer with a <think> block. */
         private static function strip_reasoning( string $raw ): string {
-            $raw = preg_replace( '#<think\b[^>]*>.*?</think>#is', '', $raw );
-            if ( preg_match( '#^\s*<think\b#i', (string) $raw ) ) {        // kesilmis dusunce blogu: cevap yok
+            // CHANGED 17.23.0: gpt-oss channel format — keep only the final channel.
+            if ( preg_match( '#<\|channel\|>\s*final\s*<\|message\|>(.*)$#is', $raw, $m ) ) {
+                $raw = preg_replace( '#<\|(end|return|call)\|>.*$#is', '', $m[1] );
+            }
+            $raw = preg_replace( '#<(think|thinking|reasoning)\b[^>]*>.*?</\1>#is', '', $raw );
+            if ( preg_match( '#^\s*<(think|thinking|reasoning)\b#i', (string) $raw ) ) {        // kesilmis dusunce blogu: cevap yok
                 return '';
             }
+            // CHANGED 17.23.0: Qwen3 / DeepSeek-R1 templates open <think> in the prompt; the output then holds the
+            // reasoning followed by a lone </think>. Keep only what comes after it.
+            $close = strripos( (string) $raw, '</think>' );
+            if ( false !== $close ) {
+                $raw = substr( (string) $raw, $close + strlen( '</think>' ) );
+            }
             return trim( (string) $raw );
+        }
+
+        /**
+         * NEW 17.23.0: an answer that is really the model's untagged reasoning ("We need to edit …",
+         * "Here's a thinking process: …", "The user wants …").
+         */
+        public static function looks_like_reasoning( string $text ): bool {
+            $head = ltrim( mb_substr( $text, 0, 400 ) );
+            if ( '' === $head || '<' === $head[0] ) {
+                return false;
+            }
+            return (bool) preg_match( '/^(\*\*)?(we need to|we must|we should|we have to|okay[,.\s]|ok[,.]\s|alright[,.\s]|let\'s (analy|think|see|break|figure|look|start)|let me (think|analy|check|look|start)|here\'?s a thinking process|thinking process|my thought process|the user (wants|asks|asked|gave|has given|provided|is asking|requests|wrote)|i need to|i should|i must|first,? (i|we|let)|to (solve|answer|edit|rewrite) this|analy[sz]e the (user|request|input|task|source))/i', $head );
         }
 
         /** NEW 17.7.0: output-format rule for the editor's Markdown mode (overrides the HTML rule above). */
@@ -702,6 +733,21 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
         /**
          * NEW 17.22.0: does a short source read like a request to write something?
          */
+        /**
+         * NEW 17.23.0: a bare title or topic ("BRCGS Agents and Brokers Certification Service") — one short line,
+         * no sentence punctuation. Editing it in place would return it unchanged.
+         */
+        public static function looks_like_topic( string $html, int $words ): bool {
+            if ( $words < 1 || $words > 12 ) {
+                return false;
+            }
+            if ( preg_match_all( '#<(p|li|h[1-6]|div|tr|br)\b#i', $html ) > 1 ) {
+                return false;
+            }
+            $t = trim( html_entity_decode( strip_tags( $html ), ENT_QUOTES, 'UTF-8' ) );
+            return '' !== $t && false === strpos( $t, "\n" ) && ! preg_match( '/[.!?;:,]$/u', $t ) && ! preg_match( '/[.!?]\s/u', $t );
+        }
+
         public static function looks_like_instruction( string $text ): bool {
             $t = trim( preg_replace( '/\s+/u', ' ', $text ) );
             if ( '' === $t ) {

@@ -2,10 +2,14 @@
 
 AGFO ekosisteminin merkezi AI sağlayıcı, model, yetenek, iş kuyruğu, medya ve maliyet yönetim katmanıdır.
 
-**Version:** 17.22.0  
+**Version:** 17.23.0  
 **Requires WordPress:** 6.0+  
 **Requires PHP:** 7.4+
 
+
+## 17.23.0 — Kısa başlıklar ve düşünme metni
+
+Tek satırlık başlık veya konu (≤12 kelime, cümle noktalaması yok) İçerik Stüdyosu'nda brief olarak işlenir. Request Guard tüm chat yanıtlarından `<think>` bloklarını, tek başına `</think>` öncesini ve gpt-oss kanal işaretlerini temizler. Etiketsiz düşünme metni gelirse İçerik Stüdyosu bir kez yalnız sonucu ister; yine gelirse "Model yalnız düşünme metni döndürdü" hatası verir.
 
 ## 17.22.0 — Site profili ve AGFO belgelendirme kuralı
 

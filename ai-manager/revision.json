@@ -1,6 +1,22 @@
 {
-  "current_version": "17.22.0",
+  "current_version": "17.23.0",
   "releases": [
+    {
+      "version": "17.23.0",
+      "date": "2026-12-06",
+      "type": "MINOR",
+      "summary": "Kısa başlık/konu brief olarak işlenir; düşünme metni yanıttan temizlenir.",
+      "files": [
+        "agfo-ai-manager.php",
+        "includes/content/class-content-transformer.php",
+        "includes/core/class-request-guard.php",
+        "tests/reasoning-tests.php",
+        "readme.txt",
+        "README.md",
+        "revision.txt",
+        "revision.json"
+      ]
+    },
     {
       "version": "17.22.0",
       "date": "2026-12-06",

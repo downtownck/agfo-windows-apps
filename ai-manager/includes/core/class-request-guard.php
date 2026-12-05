@@ -52,6 +52,7 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
             add_filter( 'pre_http_request', [ __CLASS__, 'maybe_bridge_request' ], 8, 3 );
             add_filter( 'http_response', [ __CLASS__, 'repair_response' ], 8, 3 );
             add_filter( 'http_response', [ __CLASS__, 'trim_fusion_response' ], 9, 3 ); // NEW 17.22.0
+            add_filter( 'http_response', [ __CLASS__, 'strip_think_response' ], 9, 3 ); // NEW 17.23.0
 
             add_action( 'wp_ajax_agfo_aim_guard_rules', [ __CLASS__, 'ajax_rules' ] );
             add_action( 'wp_ajax_agfo_aim_guard_reset', [ __CLASS__, 'ajax_reset' ] );
@@ -500,6 +501,63 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
                 self::log( 'AGFO_GUARD_FUSION_TRIMMED', [ 'from' => strlen( $content ), 'to' => strlen( $answer ) ] );
             }
             return $response;
+        }
+
+        /**
+         * NEW 17.23.0: remove reasoning that some models put inside the answer text — <think>…</think> blocks,
+         * a lone </think> after untagged reasoning (Qwen3 / DeepSeek-R1 templates) and gpt-oss channel markers.
+         */
+        public static function strip_think_response( $response, $args, $url ) {
+            if ( ! is_array( $response ) || ! is_array( $args ) || ! is_string( $url ) || ! empty( $args['stream'] ) || self::is_raw( $args ) ) {
+                return $response;
+            }
+            if ( 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+                return $response;
+            }
+            $endpoint = self::endpoint( $url );
+            if ( null === $endpoint || 'chat' !== $endpoint['kind'] ) {
+                return $response;
+            }
+            $raw = (string) wp_remote_retrieve_body( $response );
+            if ( false === stripos( $raw, 'think>' ) && false === strpos( $raw, '<|channel|>' ) ) {
+                return $response;
+            }
+            $data = json_decode( $raw, true );
+            if ( ! is_array( $data ) || empty( $data['choices'] ) || ! is_array( $data['choices'] ) ) {
+                return $response;
+            }
+            $changed = false;
+            foreach ( $data['choices'] as $i => $choice ) {
+                $content = $choice['message']['content'] ?? null;
+                if ( ! is_string( $content ) ) {
+                    continue;
+                }
+                $clean = self::strip_think_text( $content );
+                if ( $clean !== $content && '' !== trim( $clean ) ) {
+                    $data['choices'][ $i ]['message']['content'] = $clean;
+                    $changed = true;
+                }
+            }
+            if ( $changed ) {
+                $json = wp_json_encode( $data );
+                if ( is_string( $json ) ) {
+                    $response['body'] = $json;
+                    self::log( 'AGFO_GUARD_THINK_STRIPPED', [ 'provider' => $endpoint['provider'] ] );
+                }
+            }
+            return $response;
+        }
+
+        public static function strip_think_text( string $text ): string {
+            if ( preg_match( '#<\|channel\|>\s*final\s*<\|message\|>(.*)$#is', $text, $m ) ) {
+                $text = (string) preg_replace( '#<\|(end|return|call)\|>.*$#is', '', $m[1] );
+            }
+            $text  = (string) preg_replace( '#<(think|thinking)\b[^>]*>.*?</\1>#is', '', $text );
+            $close = strripos( $text, '</think>' );
+            if ( false !== $close ) {
+                $text = substr( $text, $close + strlen( '</think>' ) );
+            }
+            return ltrim( $text );
         }
 
         public static function repair_response( $response, $args, $url ) {
