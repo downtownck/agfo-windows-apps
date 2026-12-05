@@ -76,13 +76,25 @@ def analyze(rec, driver=''):
     if f.get('exists'):
         out.append(('bilgi', 'nvlog dosyası: %s' % size_text(f.get('size')), 'Son yazma: %s' % (f.get('mtime') or '-')))
     out.append(('tamam' if rec.get('blocked') else 'bilgi', 'Engel: %s' % ('açık (_nvtopps yüklenmiyor)' if rec.get('blocked') else 'kapalı'), ''))
-    g = rec.get('guard') or {}
+    g = guard_info(rec)
     if g.get('installed'):
         out.append(('tamam' if g.get('enabled') else 'dikkat', 'Bekçi: %s' % ('çalışıyor' if g.get('enabled') else 'devre dışı'),
                     'Eşik %s MB/saat · son çalışma %s' % (g.get('threshold') or '?', g.get('last_run') or '-')))
     else:
         out.append(('bilgi', 'Bekçi: kurulu değil', ''))
     return out
+
+
+def guard_info(rec):
+    """Gorev bilgisi standart kullaniciya gorunmeyebilir: esik ve son calisma bekci gunlugunden tamamlanir."""
+    g = dict(rec.get('guard') or {})
+    last = next((e for e in reversed(rec.get('log') or []) if isinstance(e, dict)), None)
+    if last:
+        if not g.get('threshold') and last.get('th'):
+            g['threshold'] = last['th']
+        if not g.get('last_run') and last.get('t'):
+            g['last_run'] = last['t']
+    return g
 
 
 def state(rec, driver=''):

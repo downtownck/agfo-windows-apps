@@ -1791,6 +1791,9 @@ def nvlog_guard():
     assert nl.analyze(dict(hot, rate_mb_h=None, readable=False))[0][1] == 'Yazma hızı okunamadı'
     rows = nl.guard_log_rows([{'t': '2026-12-05 08:00', 'ev': 'measure', 'mbh': 3.1}, {'t': '2026-12-05 08:30', 'ev': 'reapply', 'mbh': 28000}, 'bozuk'])
     assert rows[0][1] == 'engel yeniden uygulandı' and rows[0][2] == '27.3 GB/saat' and rows[1] == ('2026-12-05 08:00', 'ölçüm', '3.1 MB/saat'), rows
+    hidden = dict(hot, guard={'installed': True, 'enabled': True, 'threshold': 0, 'last_run': ''}, log=[{'t': '2026-12-05 09:32', 'ev': 'measure', 'mbh': 21.0, 'th': 500}])
+    assert any(d == 'Eşik 500 MB/saat · son çalışma 2026-12-05 09:32' for _l, t, d in nl.analyze(hidden) if t == 'Bekçi: çalışıyor')   # 4.7.1
+    assert "$o['th'] = $ThresholdMBh" in (ROOT / 'nvlog_guard.ps1').read_text(encoding='utf-8')
     ps1 = (ROOT / 'care_tasks.ps1').read_text(encoding='utf-8')
     head = ps1.split(')][string]$Action')[0]
     app = app_source()

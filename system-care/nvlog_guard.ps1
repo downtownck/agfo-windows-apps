@@ -13,6 +13,7 @@ $Flag = Join-Path $Dir 'blocked.flag'
 
 function W($o) {
  $o['t'] = (Get-Date).ToString('yyyy-MM-dd HH:mm')
+ $o['th'] = $ThresholdMBh
  try {
   Add-Content -LiteralPath $Log -Value ($o | ConvertTo-Json -Compress) -Encoding UTF8
   $l = @(Get-Content -LiteralPath $Log -Encoding UTF8)
