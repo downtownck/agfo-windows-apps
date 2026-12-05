@@ -108,6 +108,12 @@ class AGFO_AIM_Ajax_Data {
             $raw_list = $data;
         }
 
+        // NEW 17.19.1: a router (FreeLLMAPI) lists models whose provider has no key with
+        // available=false; offering them only produces errors, so they are skipped.
+        $raw_list = array_values(array_filter($raw_list, function ($item) {
+            return !(is_array($item) && array_key_exists('available', $item) && false === $item['available']);
+        }));
+
         $model_list = [];
         foreach ($raw_list as $item) {
             if (is_array($item)) {

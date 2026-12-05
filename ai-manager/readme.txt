@@ -3,7 +3,7 @@ Contributors: agfocert
 Tags: ai, image-generation, featured-image, music-generation, tts, gemini, wordpress
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 17.19.0
+Stable tag: 17.19.1
 License: GPL-2.0-or-later
 
 Central AI provider, capability, persistent job, private asset and budget management for the AGFO ecosystem.
@@ -33,6 +33,9 @@ Existing public agfo_* APIs, AJAX action names, option keys and data/data.json r
 5. Verify the storage directory is outside the web root and writable.
 
 == Changelog ==
+
+= 17.19.1 =
+* FreeLLMAPI model listesi yalnız kullanılabilir modelleri getirir (/models?available=true). Anahtarı girilmemiş sağlayıcıların modelleri (available=false) listeye girmez; bu kural available alanı veren her sağlayıcıda geçerlidir.
 
 = 17.19.0 =
 * Yeni sağlayıcı: FreeLLMAPI (freellmapi.co). Kendi sunucunda çalışan, OpenAI-uyumlu ücretsiz model yönlendiricisi. Ayarlar'da anahtar (freellmapi-…) ve sunucu adresi (varsayılan http://127.0.0.1:3001/v1; wp-config'te AGFO_FREELLMAPI_URL ile sabitlenebilir). Model listesi sunucudan yenilenir; "auto" modeli seçimi router'a bırakır. Yalnız metin (chat).

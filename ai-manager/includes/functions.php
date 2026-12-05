@@ -480,7 +480,8 @@ function agfo_api_registry(): array {
         // "freellmapi-..." ile baslayan birlesik anahtardir. "auto" modeli router'a birakir.
         'freellmapi'     => [
             'label'          => 'FreeLLMAPI',
-            'url'            => $fl_base . '/models',
+            // CHANGED 17.19.1: only models the router can serve (keys entered); full list has ~750.
+            'url'            => $fl_base . '/models?available=true',
             'chat_url'       => $fl_base . '/chat/completions',
             'auth'           => ['Authorization' => 'Bearer {key}'],
             'type'           => 'llm',

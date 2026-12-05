@@ -1,4 +1,22 @@
 Tarih: 2026-12-05
+Eski Versiyon: 17.19.0
+Yeni Versiyon: 17.19.1
+Değişiklik Tipi: PATCH
+Değişen Dosyalar: agfo-ai-manager.php; includes/functions.php; includes/ajax/class-data.php; tests/freellmapi-tests.php; readme.txt; revision.txt; revision.json
+
+Özet: FreeLLMAPI'de anahtarı girilmemiş sağlayıcıların modelleri listelenmez.
+
+Yapılanlar:
+- FreeLLMAPI model listesi /v1/models?available=true ucundan alınır (754 yerine yalnız yönlendiricinin hizmet verebildiği modeller).
+- Model yenilemede available=false gelen modeller atlanır (sunucu parametreyi yok sayarsa da güvence).
+
+Geriye Uyumluluk: Tam. Diğer sağlayıcılar available alanı göndermediği için etkilenmez.
+
+Migration: Gerekmiyor. FreeLLMAPI modellerini bir kez yenilemek yeterli.
+
+====================================================================================================
+
+Tarih: 2026-12-05
 Eski Versiyon: 17.18.3
 Yeni Versiyon: 17.19.0
 Değişiklik Tipi: MINOR

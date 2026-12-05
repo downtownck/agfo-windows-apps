@@ -1,6 +1,18 @@
 {
-  "current_version": "17.19.0",
+  "current_version": "17.19.1",
   "releases": [
+    {
+      "version": "17.19.1",
+      "date": "2026-12-05",
+      "type": "PATCH",
+      "summary": "FreeLLMAPI: yalnız kullanılabilir modeller listelenir (available=true).",
+      "files": [
+        "agfo-ai-manager.php",
+        "includes/functions.php",
+        "includes/ajax/class-data.php",
+        "tests/freellmapi-tests.php"
+      ]
+    },
     {
       "version": "17.19.0",
       "date": "2026-12-05",

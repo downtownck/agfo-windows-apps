@@ -27,7 +27,7 @@ $GLOBALS['FL_OPT']['agfo_freellmapi_base_url'] = 'https://llm.example.com/v1';
 $r = agfo_api_registry();
 fl_ok( isset( $r['freellmapi'] ) && $r['freellmapi']['type'] === 'llm', 'F5 registered as llm' );
 fl_ok( $r['freellmapi']['chat_url'] === 'https://llm.example.com/v1/chat/completions', 'F6 chat url follows setting' );
-fl_ok( $r['freellmapi']['url'] === 'https://llm.example.com/v1/models', 'F7 models url follows setting' );
+fl_ok( $r['freellmapi']['url'] === 'https://llm.example.com/v1/models?available=true', 'F7 models url follows setting (available only)' );
 fl_ok( $r['freellmapi']['auth'] === [ 'Authorization' => 'Bearer {key}' ], 'F8 bearer auth' );
 fl_ok( ( $r['freellmapi']['default_models']['chat'] ?? '' ) === 'auto', 'F9 auto model default' );
 
