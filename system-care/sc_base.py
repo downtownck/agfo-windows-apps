@@ -586,23 +586,8 @@ class NavBook(tk.Frame):
         self._navwin = self.navcanvas.create_window(0, 0, window=self.navlist, anchor='nw')
         self.navlist.bind('<Configure>', lambda _e: self.navcanvas.configure(scrollregion=self.navcanvas.bbox('all')))
         self.navcanvas.bind('<Configure>', lambda e: self.navcanvas.itemconfigure(self._navwin, width=e.width))
-        self.navcanvas.bind('<Enter>', lambda _e: self._wheel(True))
-        self.navcanvas.bind('<Leave>', lambda _e: self._wheel(False))
-
-    def _wheel(self, on):
-        c = self.navcanvas
-        if not on:
-            for seq in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
-                c.unbind_all(seq)
-            return
-
-        def scroll(e):
-            if c.winfo_height() >= self.navlist.winfo_reqheight():
-                return
-            step = -1 if (getattr(e, 'num', 0) == 4 or getattr(e, 'delta', 0) > 0) else 1
-            c.yview_scroll(step * 2, 'units')
-        for seq in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
-            c.bind_all(seq, scroll)
+        self.navcanvas._wheel_units = 2                               # 4.7.2: ortak tekerlek yonlendiricisi kaydirir
+        install_wheel_router(nav.winfo_toplevel())
 
     def ensure_visible(self, i):
         """Secili menu satiri gorunur alanda degilse liste kaydirilir."""
@@ -698,22 +683,70 @@ def make_scroll(parent, bg):
     inner.bind('<Configure>', lambda _e: canvas.configure(scrollregion=canvas.bbox('all')))
     canvas.bind('<Configure>', lambda e: canvas.itemconfigure(win, width=e.width))
 
-    def scroll(e):
-        if canvas.winfo_height() >= inner.winfo_reqheight():
-            return
-        canvas.yview_scroll((-1 if (getattr(e, 'num', 0) == 4 or getattr(e, 'delta', 0) > 0) else 1) * 3, 'units')
-
-    def on(_e):
-        for seq in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
-            canvas.bind_all(seq, scroll)
-
-    def off(_e):
-        for seq in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
-            canvas.unbind_all(seq)
-    canvas.bind('<Enter>', on)
-    canvas.bind('<Leave>', off)
+    canvas._wheel_units = 3                                         # 4.7.2: ortak tekerlek yonlendiricisi kaydirir
+    install_wheel_router(parent.winfo_toplevel())
     inner._scroll_canvas = canvas
     return inner
+
+
+# =========================================================================== 4.7.2 ortak fare tekerlegi
+WHEEL_SEQS = ('<MouseWheel>', '<Button-4>', '<Button-5>')
+_WHEEL_LISTS = ('Treeview', 'Text', 'Listbox')                       # kendi tekerlek baglantisi olan listeler
+_WHEEL_OWN = ('TCombobox', 'Combobox', 'TSpinbox', 'Spinbox', 'TScale', 'Scale')
+
+
+def wheel_step(e):
+    """-1 yukari, +1 asagi (Windows delta, X11 Button-4/5)."""
+    if getattr(e, 'num', 0) == 4:
+        return -1
+    if getattr(e, 'num', 0) == 5:
+        return 1
+    return -1 if getattr(e, 'delta', 0) > 0 else 1
+
+
+def wheel_route(root, e):
+    """Imlecin altindaki widget'tan yukari dogru ilk kaydirilabilir alani kaydirir. Liste/tablo kendi kaydirabiliyorsa ona birakilir;
+    listenin ucuna gelinince sayfa kayar. Donus: kaydirilan widget ya da None (test icin)."""
+    try:
+        w = root.winfo_containing(e.x_root, e.y_root)
+    except (tk.TclError, KeyError):                                 # acilir liste penceresi vb.
+        return None
+    step = wheel_step(e)
+    while w is not None:
+        try:
+            cls = w.winfo_class()
+        except tk.TclError:
+            return None
+        if cls in _WHEEL_OWN:
+            return None
+        if cls in _WHEEL_LISTS:
+            try:
+                a, b = w.yview()
+            except (tk.TclError, ValueError):
+                a, b = 0.0, 1.0
+            if (step < 0 and a > 0.0) or (step > 0 and b < 1.0):
+                return w                                            # Tk'nin kendi baglantisi kaydirir
+        units = getattr(w, '_wheel_units', None)
+        if units:
+            try:
+                a, b = w.yview()
+            except (tk.TclError, ValueError):
+                return None
+            if a <= 0.0 and b >= 1.0:
+                return None                                         # icerik sigiyor
+            w.yview_scroll(step * units, 'units')
+            return w
+        w = getattr(w, 'master', None)
+    return None
+
+
+def install_wheel_router(root):
+    """Uygulama basina bir kez: tekerlek olayini imlecin altindaki alana yonlendirir (alt widget uzerindeyken de calisir)."""
+    if getattr(root, '_wheel_router', False):
+        return
+    root._wheel_router = True
+    for seq in WHEEL_SEQS:
+        root.bind_all(seq, lambda e, r=root: wheel_route(r, e), add='+')
 
 
 # =========================================================================== canli kol gorseli

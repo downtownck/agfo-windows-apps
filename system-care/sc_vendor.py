@@ -202,6 +202,7 @@ class VendorPage:
 
     # ------------------------------------------------------------------ NVIDIA
     def _tab_nvidia(self, f):
+        f = make_scroll(f, PANEL)                                    # 4.7.2: bekci bolumuyle uzadi
         head = tk.Frame(f, bg=PANEL); head.pack(fill='x', padx=16, pady=(12, 2))
         tk.Label(head, text='NVIDIA sürücüsü', fg=FG, bg=PANEL, font=('Segoe UI', 12, 'bold')).pack(side='left')
         self.nv_state = tk.StringVar(value='')

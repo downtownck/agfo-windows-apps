@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 
-VERSION = '4.7.1'
+VERSION = '4.7.2'
 IS_WIN = sys.platform == 'win32'
 CREATIONFLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 

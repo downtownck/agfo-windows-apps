@@ -45,10 +45,7 @@ class InstallPage:
         self.inst_canvas.create_window((0, 0), window=self.inst_inner, anchor='nw', tags=('inner',))
         self.inst_inner.bind('<Configure>', lambda _e: self.inst_canvas.configure(scrollregion=self.inst_canvas.bbox('all')))
         self.inst_canvas.bind('<Configure>', self._inst_canvas_resized)
-        for w in (self.inst_canvas, self.inst_inner):
-            w.bind('<MouseWheel>', self._inst_wheel)
-            w.bind('<Button-4>', lambda _e: self.inst_canvas.yview_scroll(-3, 'units'))
-            w.bind('<Button-5>', lambda _e: self.inst_canvas.yview_scroll(3, 'units'))
+        self.inst_canvas._wheel_units = 3                            # 4.7.2: ortak tekerlek yonlendiricisi
         self.inst_ids, self.inst_result, self.inst_sel, self.inst_scanned = set(), {}, set(), False
         self.inst_tiles, self.inst_cols = {}, 0
         self.inst_img_l, self.inst_img_s = {}, {}
@@ -158,9 +155,6 @@ class InstallPage:
         t.refresh_marks()
 
     # --- buyuk simge gorunumu
-    def _inst_wheel(self, e):
-        self.inst_canvas.yview_scroll(int(-e.delta / 120) * 3 if e.delta else 0, 'units')
-
     def _inst_canvas_resized(self, e):
         self.inst_canvas.itemconfigure('inner', width=e.width)
         cols = max(1, int(e.width // int((self.TILE_W + 10) * self.scale)))
@@ -212,9 +206,6 @@ class InstallPage:
         mark.place(relx=1.0, x=-6, y=4, anchor='ne')
         for wd in (tile, icon, name, st, mark):
             wd.bind('<Button-1>', lambda _e, i=a['id']: self._inst_toggle(i))
-            wd.bind('<MouseWheel>', self._inst_wheel)
-            wd.bind('<Button-4>', lambda _e: self.inst_canvas.yview_scroll(-3, 'units'))
-            wd.bind('<Button-5>', lambda _e: self.inst_canvas.yview_scroll(3, 'units'))
         tip = '%s\n%s\n%s' % (a['name'], a['id'], a['desc'])
         for wd in (tile, icon, name):
             wd.bind('<Enter>', lambda _e, t=tip: self.inst_count.set(t.split('\n')[2][:90]))

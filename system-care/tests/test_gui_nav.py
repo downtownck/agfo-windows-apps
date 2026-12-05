@@ -466,6 +466,37 @@ captured.clear(); app.nv_minimal.set(False); app.nv_install()
 check('nv.install_chain', [j.title for j in captured] == ['NVIDIA sürücüsünü indir', 'İmza denetimi'] and 'sig-check' in captured[1].cmd, [j.title for j in captured])
 captured.clear(); app.nv_ddu()
 check('nv.ddu_install', captured and 'Wagnardsoft.DisplayDriverUninstaller' in captured[0].cmd)
+# 4.7.2 fare tekerlegi: alt widget uzerindeyken de kaydirir; liste kendi kaydirir, ucta sayfa kayar
+import types as _types
+import sc_base as _scb
+_top = _scb.tk.Toplevel(app); _top.geometry('400x300+0+0')
+_inner = _scb.make_scroll(_top, 'white')
+_rows = [_scb.tk.Label(_inner, text='satir %d' % i) for i in range(60)]
+for _r in _rows:
+    _r.pack(anchor='w')
+_tv = _scb.ttk.Treeview(_inner, height=4); _tv.pack()
+for _i in range(40):
+    _tv.insert('', 'end', text='kayit %d' % _i)
+_top.update(); _top.update_idletasks()
+_cv = _inner._scroll_canvas
+
+def _ev(w, up=False):
+    return _types.SimpleNamespace(x_root=w.winfo_rootx() + 5, y_root=w.winfo_rooty() + 5, num=0, delta=120 if up else -120)
+
+_got = _scb.wheel_route(_top, _ev(_rows[2]))
+_top.update()
+check('wheel.over_label_scrolls_page', _got is _cv and _cv.yview()[0] > 0, (_got, _cv.yview()))
+_cv.yview_moveto(1.0); _top.update()
+_tv.yview_moveto(0.0); _top.update()
+_got = _scb.wheel_route(_top, _ev(_tv))
+check('wheel.tree_scrolls_itself', _got is _tv, _got)
+_y0 = _cv.yview()[0]
+_got = _scb.wheel_route(_top, _ev(_tv, up=True))                    # liste en ustte -> sayfa yukari kayar
+_top.update()
+check('wheel.tree_edge_chains_to_page', _got is _cv and _cv.yview()[0] < _y0, (_got, _y0, _cv.yview()))
+check('wheel.router_once', getattr(app, '_wheel_router', False) and app.bind_all('<MouseWheel>'), app.bind_all('<MouseWheel>'))
+check('wheel.nav_marked', getattr(app.tabs.navcanvas, '_wheel_units', 0) == 2)
+_top.destroy()
 # 4.7 nvlog bekcisi
 check('nvlog.idle_state', app.nvlog_state.get() == 'Ölçülmedi', app.nvlog_state.get())
 captured.clear(); app.nvlog_scan()
