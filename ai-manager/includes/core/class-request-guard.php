@@ -571,6 +571,27 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
                 return $response;
             }
             $code = (int) wp_remote_retrieve_response_code( $response );
+            // NEW 17.24.0: FreeLLMAPI — a pinned model whose free quota is used up (429) goes to "auto" for an
+            // hour, so the router can pick the next free model.
+            if ( 429 === $code && self::$depth < self::MAX_REPAIRS && self::fallback_enabled() && ! self::header( $args, 'x-agfo-no-model-fallback' ) ) {
+                $ep = self::endpoint( $url );
+                $rb = self::decode_body( $args );
+                $md = ( $ep && is_array( $rb ) ) ? self::model_from( $ep, $rb ) : '';
+                if ( $ep && 'freellmapi' === $ep['provider'] && '' !== $md && ! self::is_router_model( 'freellmapi', $md ) ) {
+                    self::remember_route( 'freellmapi', $md, 'unavailable', 'HTTP 429: ' . mb_substr( (string) wp_remote_retrieve_body( $response ), 0, 160 ) );
+                    self::log( 'AGFO_GUARD_MODEL_FALLBACK', [ 'provider' => 'freellmapi', 'from' => $md, 'to' => 'auto', 'reason' => 'rate_limited' ] );
+                    self::$depth++;
+                    try {
+                        $retry = self::send( $url, $args );
+                    } finally {
+                        self::$depth--;
+                    }
+                    if ( is_array( $retry ) && ! is_wp_error( $retry ) ) {
+                        return $retry;
+                    }
+                }
+                return $response;
+            }
             if ( ! in_array( $code, [ 400, 404, 422 ], true ) ) {
                 return $response;
             }

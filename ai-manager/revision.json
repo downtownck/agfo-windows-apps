@@ -1,6 +1,22 @@
 {
-  "current_version": "17.23.0",
+  "current_version": "17.24.0",
   "releases": [
+    {
+      "version": "17.24.0",
+      "date": "2026-12-06",
+      "type": "MINOR",
+      "summary": "Kesilen sonuç otomatik devam; FreeLLMAPI 429 → auto.",
+      "files": [
+        "agfo-ai-manager.php",
+        "includes/content/class-content-transformer.php",
+        "includes/core/class-request-guard.php",
+        "includes/editor/class-classic-editor-content.php",
+        "readme.txt",
+        "README.md",
+        "revision.txt",
+        "revision.json"
+      ]
+    },
     {
       "version": "17.23.0",
       "date": "2026-12-06",

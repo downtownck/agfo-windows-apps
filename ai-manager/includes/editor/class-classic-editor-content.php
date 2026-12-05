@@ -79,7 +79,7 @@ if ( ! class_exists( 'AGFO_AIM_Classic_Editor_Content' ) ) {
                         'undo'       => 'Son editör değişikliği geri alındı.',
                         'translating'=> 'Çevriliyor…',
                         'translated' => 'Çeviri hazır. "Editörde Değiştir" ile uygulayın.',
-                        'truncated'  => 'Sonuç uzunluk sınırına takıldı; metnin sonu eksik olabilir. Daha kısa bir bölüm seçip tekrar çevirin.',
+                        'truncated'  => 'Sonuç uzunluk sınırına takıldı; metnin sonu eksik olabilir. Daha kısa bir bölüm seçip tekrar deneyin.',
                     ],
                 ]
             );

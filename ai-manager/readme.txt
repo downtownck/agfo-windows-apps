@@ -3,7 +3,7 @@ Contributors: agfocert
 Tags: ai, image-generation, featured-image, music-generation, tts, gemini, wordpress
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 17.23.0
+Stable tag: 17.24.0
 License: GPL-2.0-or-later
 
 Central AI provider, capability, persistent job, private asset and budget management for the AGFO ecosystem.
@@ -33,6 +33,11 @@ Existing public agfo_* APIs, AJAX action names, option keys and data/data.json r
 5. Verify the storage directory is outside the web root and writable.
 
 == Changelog ==
+
+= 17.24.0 =
+* İçerik Stüdyosu: uzunluk sınırına takılan sonuç otomatik devam ettirilir (en fazla 2 ek çağrı; yarım kalan etiket temizlenir, tekrar eden baş kısım atılır).
+* FreeLLMAPI: seçili (sabit) modelin ücretsiz kotası bittiğinde (HTTP 429) istek auto'ya yönlenir; model 1 saat auto ile değiştirilir.
+* Kesilme uyarısı metni genel hâle getirildi ("tekrar deneyin").
 
 = 17.23.0 =
 * İçerik Stüdyosu: tek satırlık başlık/konu ("BRCGS Agents and Brokers Certification Service") de brief olarak işlenir ve tam sayfa yazılır; önceden metin aynen dönüyordu.

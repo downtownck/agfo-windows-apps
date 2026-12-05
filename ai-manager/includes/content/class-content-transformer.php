@@ -351,6 +351,11 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
             if ( $translation_route && ! $model_choice && function_exists( 'get_option' ) && get_option( 'agfo_aim_translation_route_error' ) && function_exists( 'delete_option' ) ) {
                 delete_option( 'agfo_aim_translation_route_error' );           // rota yeniden calisiyor
             }
+            // NEW 17.24.0: a result cut off by the token limit is continued automatically (up to 2 more calls).
+            $continued = 0;
+            if ( ! $is_translation || ! $markdown ) {
+                [ $call, $continued ] = self::continue_truncated( $call, $config, $system, $user, $template, $max_output_tokens, $timeout, [ 'reasoning_effort' => $reasoning ] );
+            }
             $response = $call['response'];
             $decoded  = $call['decoded'];
             $raw      = $call['raw'];
@@ -426,6 +431,7 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
                 'requested_length'=> $length,
                 'effective_length'=> $effective_length,
                 'short_brief_mode'=> ( $short_expand || $academy_brief || $instruction_brief ),
+                'continued'         => $continued, // NEW 17.24.0
                 'instruction_brief' => $instruction_brief, // NEW 17.22.0
                 'site_profile'      => class_exists( 'AGFO_AIM_Site_Policy' ) ? AGFO_AIM_Site_Policy::profile() : 'general', // NEW 17.22.0
                 'policy_retry'      => $policy_retry,
@@ -852,6 +858,41 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
         /**
          * NEW 17.3.0: true when the provider stopped because of the output token limit.
          */
+        /**
+         * NEW 17.24.0: ask the model to carry on from where a truncated answer stopped.
+         *
+         * @return array{0:array,1:int} [ call with joined raw text, number of continuation calls ]
+         */
+        private static function continue_truncated( array $call, array $config, string $system, string $user, array $template, int $max_output_tokens, int $timeout, array $extra ): array {
+            $count = 0;
+            while ( $count < 2 && self::is_truncated( $call['decoded'] ) ) {
+                $sofar = (string) $call['raw'];
+                // Drop a half-written tag or entity at the cut ("<p", "<a href=", "&amp").
+                $sofar = (string) preg_replace( '/<[^<>]*$|&[a-z#0-9]*$/i', '', $sofar );
+                $tail  = mb_substr( $sofar, -6000 );
+                $next_user = $user . "\n\nYour previous answer was cut off by the length limit. Its end is inside <written_so_far>. "
+                    . "Continue exactly from the last character: do not repeat anything already written, do not restart, do not add a preface. "
+                    . "Return only the continuation, in the same format.\n<written_so_far>\n" . $tail . "\n</written_so_far>";
+                $next = self::call_model( $config, $system, $next_user, $template, $max_output_tokens, $timeout, $extra );
+                if ( is_wp_error( $next ) ) {
+                    break;
+                }
+                $piece = ltrim( (string) $next['raw'] );
+                // A model that restarted from the beginning: keep only what is new.
+                $probe = mb_substr( $tail, -200 );
+                $pos   = '' !== $probe ? mb_strpos( $piece, $probe ) : false;
+                if ( false !== $pos ) {
+                    $piece = mb_substr( $piece, $pos + mb_strlen( $probe ) );
+                }
+                $joiner = ( '' !== $piece && preg_match( '/^[<\s]/u', $piece ) ) ? '' : ( preg_match( '/[\s>]$/u', $sofar ) ? '' : ' ' );
+                $call['raw']     = $sofar . $joiner . $piece;
+                $call['decoded'] = $next['decoded'];
+                $call['response'] = $next['response'];
+                $count++;
+            }
+            return [ $call, $count ];
+        }
+
         private static function is_truncated( $decoded ): bool {
             if ( ! is_array( $decoded ) ) {
                 return false;

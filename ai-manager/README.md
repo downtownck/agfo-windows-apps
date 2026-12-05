@@ -2,10 +2,14 @@
 
 AGFO ekosisteminin merkezi AI sağlayıcı, model, yetenek, iş kuyruğu, medya ve maliyet yönetim katmanıdır.
 
-**Version:** 17.23.0  
+**Version:** 17.24.0  
 **Requires WordPress:** 6.0+  
 **Requires PHP:** 7.4+
 
+
+## 17.24.0 — Otomatik devam ve FreeLLMAPI 429
+
+İçerik Stüdyosu'nda `finish_reason: length` ile kesilen sonuç en fazla iki ek çağrıyla kaldığı yerden tamamlanır. FreeLLMAPI'de sabit seçilmiş modelin kotası bittiğinde (429) istek `auto`'ya yönlenir ve model bir saat `auto` ile değiştirilir.
 
 ## 17.23.0 — Kısa başlıklar ve düşünme metni
 

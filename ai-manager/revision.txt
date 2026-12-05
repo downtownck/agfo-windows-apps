@@ -1,4 +1,23 @@
 Tarih: 2026-12-06
+Eski Versiyon: 17.23.0
+Yeni Versiyon: 17.24.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php; includes/content/class-content-transformer.php; includes/core/class-request-guard.php; includes/editor/class-classic-editor-content.php; readme.txt; README.md; revision.txt; revision.json
+
+Özet: Kesilen sonuç otomatik devam ettirilir; FreeLLMAPI'de kotası biten sabit model auto'ya yönlenir.
+
+Yapılanlar:
+- continue_truncated(): finish_reason length ise en fazla 2 devam çağrısı; yarım etiket/entity temizlenir; model baştan başlarsa yalnız yeni kısım eklenir; sonuçta continued alanı.
+- Request Guard: FreeLLMAPI 429 + router olmayan model → unavailable (1 saat) + aynı istek auto ile tekrar.
+- Kesilme mesajı genel metin.
+
+Geriye Uyumluluk: Tam.
+
+Migration: Gerekmiyor.
+
+====================================================================================================
+
+Tarih: 2026-12-06
 Eski Versiyon: 17.22.0
 Yeni Versiyon: 17.23.0
 Değişiklik Tipi: MINOR
