@@ -1001,6 +1001,13 @@
                         || idOf(a).localeCompare(idOf(b));
                 });
             }
+            // NEW 17.20.0: router models (FreeLLMAPI auto …) stay on top in every sort mode.
+            var pin = function (m) { return num(field(m, 'pinned')); };
+            if (list.some(function (m) { return pin(m) > 0; })) {
+                var order = list.map(function (m, i) { return { m: m, i: i }; });
+                order.sort(function (x, y) { return pin(y.m) - pin(x.m) || x.i - y.i; });
+                list = order.map(function (o) { return o.m; });
+            }
             return list;
         },
 

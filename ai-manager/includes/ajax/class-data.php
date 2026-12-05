@@ -142,7 +142,11 @@ class AGFO_AIM_Ajax_Data {
         $raw_count      = count($model_list);
         $filtered       = agfo_clean_model_list($model_list);
         sort($filtered);
-        $filtered_count = $raw_count - count($filtered);
+        // NEW 17.20.0: FreeLLMAPI router modelleri (auto, auto:fast, auto:smart) her zaman listede ve en basta.
+        if ('freellmapi' === $provider_code && function_exists('agfo_freellmapi_pin_router_models')) {
+            $filtered = agfo_freellmapi_pin_router_models($filtered);
+        }
+        $filtered_count = max(0, $raw_count - count($filtered));
         $final_count    = count($filtered);
 
         update_option("agfo_models_{$provider_code}",                $filtered);
@@ -908,6 +912,15 @@ private static function get_models_for_provider(string $provider, array $args = 
                 : 'D';
         }
 
+        // NEW 17.20.0: FreeLLMAPI router modelleri (auto …) ucretsiz ve yedekli; en ustte, gizlenmez.
+        $is_router = ('freellmapi' === $provider && function_exists('agfo_freellmapi_is_router_model') && agfo_freellmapi_is_router_model($id));
+        if ($is_router) {
+            $rank_score  = ('auto' === strtolower($id)) ? 99 : 97;
+            $tier        = 'S';
+            $input_price = 0.0;
+            $price_label = 'Free';
+        }
+
         // ── 70 ALTI GİZLE ──
         if ($rank_score < 70) continue;
 
@@ -935,7 +948,13 @@ private static function get_models_for_provider(string $provider, array $args = 
             }
         }
 
+        if ($is_router) {
+            $in_price  = 0.0;
+            $out_price = 0.0;
+        }
+
         $normalized[] = array_merge([
+            'pinned'      => $is_router ? (('auto' === strtolower($id)) ? 2 : 1) : 0, // NEW 17.20.0
             'id'          => $id,
             'name'        => $id,
             'context'     => $context,
@@ -952,6 +971,9 @@ private static function get_models_for_provider(string $provider, array $args = 
     }
 
     usort($normalized, function ($a, $b) {
+        $pa = (int)($a['pinned'] ?? 0);
+        $pb = (int)($b['pinned'] ?? 0);
+        if ($pa !== $pb) return $pb <=> $pa;
         $sa = (int)($a['rank_score'] ?? 0);
         $sb = (int)($b['rank_score'] ?? 0);
         return $sa === $sb ? strcmp($a['id'], $b['id']) : $sb <=> $sa;

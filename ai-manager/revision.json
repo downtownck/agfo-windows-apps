@@ -1,6 +1,25 @@
 {
-  "current_version": "17.19.1",
+  "current_version": "17.20.0",
   "releases": [
+    {
+      "version": "17.20.0",
+      "date": "2026-12-05",
+      "type": "MINOR",
+      "summary": "FreeLLMAPI auto desteği: router modelleri en üstte, Request Guard router'a karışmaz, yedek model auto.",
+      "files": [
+        "agfo-ai-manager.php",
+        "includes/functions.php",
+        "includes/core/class-request-guard.php",
+        "includes/class-model-intelligence.php",
+        "includes/ajax/class-data.php",
+        "assets/js/script.js",
+        "tests/freellmapi-tests.php",
+        "readme.txt",
+        "README.md",
+        "revision.txt",
+        "revision.json"
+      ]
+    },
     {
       "version": "17.19.1",
       "date": "2026-12-05",

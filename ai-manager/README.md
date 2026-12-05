@@ -2,10 +2,14 @@
 
 AGFO ekosisteminin merkezi AI sağlayıcı, model, yetenek, iş kuyruğu, medya ve maliyet yönetim katmanıdır.
 
-**Version:** 17.19.1  
+**Version:** 17.20.0  
 **Requires WordPress:** 6.0+  
 **Requires PHP:** 7.4+
 
+
+## 17.20.0 — FreeLLMAPI auto desteği
+
+`auto`, `auto:fast`, `auto:smart` FreeLLMAPI model listesinde her zaman en üstte ve önerilen seçimdir (ücretsiz, S). Bu modeller tek bir modele değil FreeLLMAPI'nin sırasına gider: kotası biten ya da hata veren ücretsiz model atlanır, sıradaki kullanılır. Request Guard router modellerinde ret öğrenmez, model değiştirmez. Belirli bir FreeLLMAPI modeli reddedilirse istek `auto`'ya yönlenir; ret 1 saat sonra unutulur. FreeLLMAPI seçili ve model boşsa `auto` kullanılır.
 
 ## 17.19.1 — FreeLLMAPI: yalnız kullanılabilir modeller
 

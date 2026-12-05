@@ -32,6 +32,7 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
         const OPTION          = 'agfo_aim_learned_rules';
         const FALLBACK_OPTION = 'agfo_aim_model_fallback_enabled';
         const UNAVAILABLE_TTL = 259200; // 3 days: access to a model can be granted later.
+        const FREELLMAPI_UNAVAILABLE_TTL = 3600; // 1 hour: free quotas reset quickly.
         const MAX_ENTRIES     = 400;
         const MAX_REPAIRS     = 2;
 
@@ -127,6 +128,10 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
          */
         public static function model_route( string $provider, string $model ): string {
             $provider = sanitize_key( $provider );
+            // NEW 17.20.0: FreeLLMAPI router modelleri her zaman chat'tir; yedekleme FreeLLMAPI'dedir.
+            if ( self::is_router_model( $provider, $model ) ) {
+                return 'chat';
+            }
             $learned  = self::learned_route( $provider, $model );
             if ( '' !== $learned ) {
                 return $learned;
@@ -182,6 +187,13 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
             $provider = sanitize_key( $provider );
             $failing  = strtolower( trim( $model ) );
 
+            // NEW 17.20.0: FreeLLMAPI'de tek bir modelin yedegi router'in kendisidir (auto):
+            // FreeLLMAPI sirada ucretsiz destegi suren bir sonraki modele gecer.
+            if ( 'freellmapi' === $provider ) {
+                $fallback = self::is_router_model( $provider, $failing ) ? '' : 'auto';
+                return (string) apply_filters( 'agfo_ai_fallback_model', $fallback, $provider, $model );
+            }
+
             $candidates = [];
             if ( sanitize_key( (string) get_option( 'agfo_selected_provider', '' ) ) === $provider ) {
                 $candidates[] = (string) get_option( 'agfo_global_preferred_model', '' );
@@ -221,6 +233,20 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
                 }
             }
             return (string) apply_filters( 'agfo_ai_fallback_model', '', $provider, $model );
+        }
+
+        /**
+         * NEW 17.20.0: FreeLLMAPI router modeli mi (auto, auto:fast, auto:smart, fusion …).
+         */
+        public static function is_router_model( string $provider, string $model ): bool {
+            if ( 'freellmapi' !== sanitize_key( $provider ) ) {
+                return false;
+            }
+            if ( function_exists( 'agfo_freellmapi_is_router_model' ) ) {
+                return agfo_freellmapi_is_router_model( $model );
+            }
+            $id = strtolower( trim( $model ) );
+            return 'auto' === $id || 'fusion' === $id || 0 === strpos( $id, 'auto:' );
         }
 
         public static function fallback_enabled(): bool {
@@ -490,6 +516,10 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
          * @return array{action:string,params:string[]} action: strip | bridge | fallback | none
          */
         public static function learn( string $provider, string $model, int $code, string $raw, array $body, string $kind = 'chat' ): array {
+            // NEW 17.20.0: Router modelinin hatasi o anki upstream modele aittir; kalici kural ogrenilmez.
+            if ( self::is_router_model( $provider, $model ) ) {
+                return [ 'action' => 'none', 'params' => [] ];
+            }
             $data    = json_decode( $raw, true );
             $message = '';
             $param   = '';
@@ -591,6 +621,9 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
         }
 
         public static function remember_param( string $provider, string $model, string $param, string $note = '' ): void {
+            if ( self::is_router_model( $provider, $model ) ) {
+                return;
+            }
             $rules = self::rules();
             $key   = self::key( $provider, $model );
             $rules['params'][ $key ][ $param ] = [ 'at' => time(), 'note' => mb_substr( sanitize_text_field( $note ), 0, 200 ) ];
@@ -598,7 +631,7 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
         }
 
         public static function remember_route( string $provider, string $model, string $route, string $note = '' ): void {
-            if ( ! in_array( $route, [ 'responses', 'not_chat', 'unavailable', 'chat' ], true ) ) {
+            if ( ! in_array( $route, [ 'responses', 'not_chat', 'unavailable', 'chat' ], true ) || self::is_router_model( $provider, $model ) ) {
                 return;
             }
             // OpenAI reports pro/codex models as "not a chat model"; they live on /v1/responses.
@@ -619,6 +652,9 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
          * @return string[] Parameters the provider refused for this model.
          */
         public static function learned_params( string $provider, string $model ): array {
+            if ( self::is_router_model( $provider, $model ) ) {
+                return [];
+            }
             $rules = self::rules();
             $key   = self::key( $provider, $model );
             return isset( $rules['params'][ $key ] ) && is_array( $rules['params'][ $key ] ) ? array_keys( $rules['params'][ $key ] ) : [];
@@ -635,7 +671,9 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
             if ( ! is_array( $row ) ) {
                 return '';
             }
-            if ( 'unavailable' === ( $row['route'] ?? '' ) && ( time() - (int) ( $row['at'] ?? 0 ) ) > self::UNAVAILABLE_TTL ) {
+            // CHANGED 17.20.0: FreeLLMAPI'de ucretsiz kota erisimi kisa surede geri gelir.
+            $ttl = ( 'freellmapi' === sanitize_key( $provider ) ) ? self::FREELLMAPI_UNAVAILABLE_TTL : self::UNAVAILABLE_TTL;
+            if ( 'unavailable' === ( $row['route'] ?? '' ) && ( time() - (int) ( $row['at'] ?? 0 ) ) > $ttl ) {
                 return '';
             }
             return (string) ( $row['route'] ?? '' );

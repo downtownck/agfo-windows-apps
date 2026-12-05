@@ -3,7 +3,7 @@ Contributors: agfocert
 Tags: ai, image-generation, featured-image, music-generation, tts, gemini, wordpress
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 17.19.1
+Stable tag: 17.20.0
 License: GPL-2.0-or-later
 
 Central AI provider, capability, persistent job, private asset and budget management for the AGFO ecosystem.
@@ -33,6 +33,10 @@ Existing public agfo_* APIs, AJAX action names, option keys and data/data.json r
 5. Verify the storage directory is outside the web root and writable.
 
 == Changelog ==
+
+= 17.20.0 =
+* FreeLLMAPI auto desteği: auto, auto:fast, auto:smart model listesinde her zaman en üstte ve önerilen seçim (ücretsiz, S). FreeLLMAPI seçili ve model boşsa auto kullanılır.
+* Request Guard router modellerinde ret öğrenmez ve modeli değiştirmez; yedeklemeyi FreeLLMAPI yapar (sıradaki ücretsiz model). Belirli bir FreeLLMAPI modeli reddedilirse istek auto'ya yönlenir; bu ret 1 saat sonra unutulur.
 
 = 17.19.1 =
 * FreeLLMAPI model listesi yalnız kullanılabilir modelleri getirir (/models?available=true). Anahtarı girilmemiş sağlayıcıların modelleri (available=false) listeye girmez; bu kural available alanı veren her sağlayıcıda geçerlidir.

@@ -1,4 +1,27 @@
 Tarih: 2026-12-05
+Eski Versiyon: 17.19.1
+Yeni Versiyon: 17.20.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php; includes/functions.php; includes/core/class-request-guard.php; includes/class-model-intelligence.php; includes/ajax/class-data.php; assets/js/script.js; tests/freellmapi-tests.php; readme.txt; README.md; revision.txt; revision.json
+
+Özet: FreeLLMAPI auto (sıradaki ücretsiz model) desteği.
+
+Yapılanlar:
+- agfo_freellmapi_router_models(), agfo_freellmapi_is_router_model(), agfo_freellmapi_pin_router_models(): auto, auto:fast, auto:smart (+ sunucu listeliyorsa fusion, auto:<profil>).
+- Model yenileme: router modelleri listeye eklenir ve en başa konur.
+- Model sıralaması: router modelleri skor 99/97, S, ücretsiz; 70 altı gizleme dışında; tüm sıralama modlarında en üstte (pinned).
+- Model Intelligence: router modelleri chat, ok, Best AGFO Choice.
+- Request Guard: router modellerinde ret/parametre öğrenme ve model değiştirme yok; FreeLLMAPI'de yedek model auto; FreeLLMAPI "unavailable" kuralı 1 saat.
+- agfo_get_priority_api_key(): model boşsa sağlayıcının chat varsayılanı (FreeLLMAPI: auto).
+- Testler: F10–F18.
+
+Geriye Uyumluluk: Tam. Diğer sağlayıcılar etkilenmez.
+
+Migration: Gerekmiyor. FreeLLMAPI modellerini bir kez yenilemek yeterli.
+
+====================================================================================================
+
+Tarih: 2026-12-05
 Eski Versiyon: 17.19.0
 Yeni Versiyon: 17.19.1
 Değişiklik Tipi: PATCH

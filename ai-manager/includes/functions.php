@@ -56,6 +56,11 @@ if (!function_exists('agfo_rank_model')) {
     function agfo_rank_model(string $provider, string $model): int {
         $m = strtolower($model);
 
+        // NEW 17.20.0: FreeLLMAPI router modelleri (auto, auto:fast, auto:smart, fusion).
+        if ('freellmapi' === $provider && ('auto' === $m || 'fusion' === $m || 0 === strpos($m, 'auto:'))) {
+            return 'auto' === $m ? 99 : 97;
+        }
+
         /*
          * CHANGED:
          * Bu bölüm artık "ham benchmark" değil, AGFO Assistant sıralaması üretir.
@@ -381,6 +386,54 @@ if (!function_exists('agfo_freellmapi_normalize_url')) {
         $raw = preg_replace('#/(chat/completions|models)$#i', '', $raw);
         if (!preg_match('#/v1$#i', $raw)) $raw .= '/v1';
         return $raw;
+    }
+}
+
+// NEW 17.20.0: FreeLLMAPI router modelleri. Bu kimlikler tek bir modele degil,
+// FreeLLMAPI'nin kendi siralamasina gider: kotasi biten ya da hata veren ucretsiz
+// model atlanir, sirada ucretsiz destegi suren bir sonraki model kullanilir.
+if (!function_exists('agfo_freellmapi_router_models')) {
+    function agfo_freellmapi_router_models(): array {
+        return (array) apply_filters('agfo_freellmapi_router_models', [
+            'auto'       => 'Auto — sıradaki ücretsiz model',
+            'auto:fast'  => 'Auto Fast — hızlı ücretsiz modeller',
+            'auto:smart' => 'Auto Smart — güçlü ücretsiz modeller',
+        ]);
+    }
+}
+
+if (!function_exists('agfo_freellmapi_is_router_model')) {
+    function agfo_freellmapi_is_router_model(string $model): bool {
+        $id = strtolower(trim($model));
+        if ('' === $id) return false;
+        if (isset(agfo_freellmapi_router_models()[$id])) return true;
+        return 'fusion' === $id || 0 === strpos($id, 'auto:');
+    }
+}
+
+if (!function_exists('agfo_freellmapi_pin_router_models')) {
+    /**
+     * Router modellerini listenin basina koyar; geri kalan siralama korunur.
+     * 'fusion' yalnizca sunucu listeliyorsa tutulur.
+     */
+    function agfo_freellmapi_pin_router_models(array $models): array {
+        $ids = [];
+        foreach ($models as $m) {
+            $id = is_array($m) ? (string) ($m['id'] ?? '') : (string) $m;
+            $id = trim($id);
+            if ('' !== $id) $ids[] = $id;
+        }
+        $pinned = array_keys(agfo_freellmapi_router_models());
+        $rest   = [];
+        foreach ($ids as $id) {
+            if (in_array(strtolower($id), $pinned, true)) continue;
+            if (agfo_freellmapi_is_router_model($id)) {
+                $pinned[] = $id;
+                continue;
+            }
+            $rest[] = $id;
+        }
+        return array_values(array_unique(array_merge($pinned, $rest)));
     }
 }
 
@@ -2212,6 +2265,11 @@ if (!function_exists('agfo_get_priority_api_key')) {
             // CHANGED 17.1.0: with a provider override the global model belongs to another provider.
             $is_override = ($provider_override !== '' && $provider_override !== null && $code !== agfo_get_selected_provider());
             $model = $preferred_model ?: ($is_override ? '' : get_option('agfo_global_preferred_model', ''));
+
+            // NEW 17.20.0: saglayicinin chat varsayilani (FreeLLMAPI: auto) alfabetik ilk modelden once gelir.
+            if (empty($model) && !empty($info['default_models']['chat'])) {
+                $model = (string) $info['default_models']['chat'];
+            }
 
             if (empty($model)) {
                 $models = get_option('agfo_models_' . $code, []);

@@ -140,6 +140,31 @@ class AGFO_AIM_Model_Intelligence {
             'capability_source'       => (string) ( $caps['capability_source'] ?? 'default_unknown' ),
         );
 
+        // NEW 17.20.0: FreeLLMAPI router modelleri ucretsiz ve kendi aralarinda yedekli calisir;
+        // tek bir modelin skoruyla degil, listenin basinda onerilen secim olarak gosterilir.
+        if ( 'freellmapi' === $provider && function_exists( 'agfo_freellmapi_is_router_model' ) && agfo_freellmapi_is_router_model( $model ) ) {
+            $is_auto = ( 'auto' === strtolower( $model ) );
+            $base = array_merge( $base, array(
+                'supports_chat'        => true,
+                'endpoint_type'        => 'chat',
+                'docx_allowed'         => true,
+                'compatibility_level'  => 'ok',
+                'compatibility_notes'  => array( 'FreeLLMAPI router: ücretsiz kotası süren sıradaki modeli kullanır.' ),
+                'benchmark_score'      => $is_auto ? 96 : 92,
+                'tier'                 => 'S',
+                'speed_score'          => max( 80, (int) $base['speed_score'] ),
+                'cost_score'           => 100,
+                'fp_score'             => $is_auto ? 98 : 95,
+                'final_agfo_score'     => $is_auto ? 99 : 97,
+                'recommendation_label' => 'Best AGFO Choice',
+                'input_price_per_1m'   => 0.0,
+                'output_price_per_1m'  => 0.0,
+                'price_label'          => 'Free',
+                'price_source'         => 'freellmapi_router',
+                'router'               => true,
+            ) );
+        }
+
         return array_merge( $base, $saved_intel, $base );
     }
 
