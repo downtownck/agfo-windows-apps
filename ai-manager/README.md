@@ -2,10 +2,42 @@
 
 AGFO ekosisteminin merkezi AI sağlayıcı, model, yetenek, iş kuyruğu, medya ve maliyet yönetim katmanıdır.
 
-**Version:** 17.13.0  
+**Version:** 17.19.1  
 **Requires WordPress:** 6.0+  
 **Requires PHP:** 7.4+
 
+
+## 17.19.1 — FreeLLMAPI: yalnız kullanılabilir modeller
+
+FreeLLMAPI model listesi `/v1/models?available=true` ucundan alınır; anahtarı girilmemiş sağlayıcıların modelleri (`available=false`) listeye girmez. Bu kural `available` alanı gönderen her sağlayıcıda geçerlidir.
+
+## 17.19.0 — FreeLLMAPI sağlayıcısı
+
+Kendi sunucunda çalışan, OpenAI-uyumlu ücretsiz model yönlendiricisi FreeLLMAPI eklendi. Ayarlar'da birleşik anahtar (`freellmapi-…`) ve sunucu adresi (varsayılan `http://127.0.0.1:3001/v1`; `AGFO_FREELLMAPI_URL` ile sabitlenebilir). `auto` modeli seçimi yönlendiriciye bırakır. Yalnız metin (chat).
+
+## 17.18.3 — Claude düşünme bloğu
+
+Claude yanıtı önce `thinking`, sonra `text` bloğu döndürdüğünde sonuç artık boş sayılmaz; tüm text blokları birleştirilir (İçerik dönüştürücü, AI Editor API, Yazım Atölyesi, AI testleri).
+
+## 17.18.0–17.18.2 — İddia doğrulayıcı
+
+İçerik Stüdyosu Denetim sekmesinde "İddiaları doğrula": doğrulanabilir iddiaları ayıklar, hüküm, güven ve düzeltme önerisi verir; OpenAI'da web aramasıyla kaynaklı doğrulama ve güvenilirlik skoru. Metnin kendi siteleri kaynak sayılmaz.
+
+## 17.17.0 — İçerik Stüdyosu / Yazım Atölyesi
+
+Prompt kütüphanesi v2.2 (tek sistem çerçevesi, kaynak uzunluğuna göre kelime hedefleri, Türkçeye göre çıktı bütçesi, uzun metinler başlıklardan bölünür); Yazım Atölyesi'nin İnsanlaştır, Üslup ve Denetim araçları stüdyoya eklendi.
+
+## 17.16.0 — AGFO System Care bağlantısı
+
+AGFO System Care aynı bağlantı anahtarıyla bağlanır; `/editor/chat` `profile=system_care` ile Windows bakım asistanı istemini kullanır.
+
+## 17.15.0 — OpenRouter seslendirme
+
+`/api/v1/audio/speech` üzerinden tek OpenRouter anahtarıyla Gemini TTS, Grok Voice, Kokoro, OpenAI ve diğer seslendirme modelleri.
+
+## 17.14.0 — AI Editor'de OpenAI, ElevenLabs ve MiniMax seslendirme
+
+`/editor/speech-quick` ve `/editor/speech` sağlayıcı, ses ve model alır; `/editor/voices` ses kataloğunu döndürür.
 
 ## 17.13.0 — Sesli oku ucu
 
