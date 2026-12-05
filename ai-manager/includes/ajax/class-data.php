@@ -592,6 +592,9 @@ class AGFO_AIM_Ajax_Data {
         foreach (($provider['auth'] ?? []) as $hk => $hv) {
             $headers[$hk] = str_replace('{key}', $api_key, $hv);
         }
+        if ('openrouter' === $provider_code) {
+            $headers['x-agfo-fusion-full'] = '1'; // NEW 17.22.0: Chat Test shows the full Fusion panel report.
+        }
 
         $start_time = microtime(true);
 

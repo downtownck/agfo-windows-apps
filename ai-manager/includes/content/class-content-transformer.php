@@ -217,6 +217,18 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
             $current_title  = sanitize_text_field( (string) ( $options['current_title'] ?? '' ) );
 
             $source_words     = self::word_count( wp_strip_all_tags( $source_html ) );
+            // NEW 17.22.0: a short instruction ("Create a … page", "… sayfası yaz") is a brief in every editing mode.
+            $instruction_brief = false;
+            if ( ! $from_scratch && ! $is_translation && $source_words > 0 && $source_words <= 30
+                && ! in_array( $template_id, [ 'proofread', 'shorten', 'summarize' ], true )
+                && self::looks_like_instruction( wp_strip_all_tags( $source_html ) ) ) {
+                $from_scratch      = true;
+                $instruction_brief = true;
+            }
+            $brief_length = '';
+            if ( $from_scratch && $source_words <= 60 && 'Benzer uzunluk' === $length && ! in_array( $template_id, [ 'linkedin', 'summarize', 'academy_training' ], true ) ) {
+                $brief_length = 'A complete, well-structured text that fully covers the brief: normally about 500-900 words with headings, unless the brief asks for something shorter.';
+            }
             $academy_mode     = ( 'academy_training' === $template_id );
             $short_expand     = ( 'expand' === $template_id && $source_words > 0 && $source_words <= 30 );
             $academy_brief    = ( $academy_mode && $source_words > 0 && $source_words <= 60 );
@@ -241,7 +253,7 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
                     'language'     => $language,
                     'tone'         => $tone,
                     'audience'     => $audience,
-                    'length'       => $length,
+                    'length'       => '' !== $brief_length ? $brief_length : $length,
                     'extra'        => $extra,
                     'words'        => $source_words,
                     'from_scratch' => $from_scratch,
@@ -263,7 +275,7 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
             $system .= "\n- Target language: " . $language;
             $system .= "\n- Intended audience: " . $audience;
             $system .= "\n- Tone: " . $tone;
-            $system .= "\n- Requested length: " . $effective_length;
+            $system .= "\n- Requested length: " . ( '' !== $brief_length ? $brief_length : $effective_length );
             $system .= "\n- Factual preservation: " . ( $preserve_facts ? 'strict' : 'normal' );
             $system .= "\n- Source mode: " . ( $from_scratch ? 'Use the source only as a brief and create a new version.' : 'Transform the source faithfully.' );
             if ( $extra !== '' ) {
@@ -285,6 +297,14 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
             // max_completion_tokens also includes reasoning tokens. Use a task-sized visible
             // output budget and explicitly disable reasoning for supported GPT-5.6 content jobs.
             $max_output_tokens = self::recommended_output_tokens( $template_id, $source_words, $from_scratch, $academy_brief || $short_expand );
+            if ( '' !== $brief_length ) {
+                $max_output_tokens = max( $max_output_tokens, 4000 ); // NEW 17.22.0: a page from a short brief
+            }
+            // NEW 17.22.0: site policy (AGFO certification sites) — also injected by the request guard.
+            $site_rule = class_exists( 'AGFO_AIM_Site_Policy' ) ? AGFO_AIM_Site_Policy::rules() : '';
+            if ( '' !== $site_rule ) {
+                $system .= "\n\n" . $site_rule;
+            }
             $body = self::build_body( $config, $system, $user, $template, [
                 'max_output_tokens' => $max_output_tokens,
                 'fast_content'      => true,
@@ -369,6 +389,31 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
                 return new WP_Error( 'agfo_content_invalid_response', 'AI sonucu temizlendikten sonra boş kaldı.' );
             }
 
+            // NEW 17.22.0: AGFO certification sites — a draft that offers consultancy/preparation support is
+            // rewritten once; anything left is reported to the editor.
+            $policy_retry      = false;
+            $policy_violations = ( class_exists( 'AGFO_AIM_Site_Policy' ) && ! $is_translation ) ? AGFO_AIM_Site_Policy::violations( $plain ) : [];
+            if ( $policy_violations ) {
+                $fix_user = $user . "\n\nYour previous draft broke the AGFO SITE POLICY in these sentences:\n- " . implode( "\n- ", $policy_violations )
+                    . "\nReturn the complete result again, rewritten so that AGFO offers no consultancy, preparation/readiness support, implementation support or similar service. Keep everything else.";
+                $fix = self::call_model( $config, $system, $fix_user, $template, $max_output_tokens, $timeout, [ 'reasoning_effort' => $reasoning ] );
+                if ( ! is_wp_error( $fix ) ) {
+                    $fix_html  = self::clean_output_html( (string) $fix['raw'] );
+                    $fix_plain = trim( wp_strip_all_tags( str_replace( [ '<br>', '<br/>', '<br />' ], "\n", $fix_html ) ) );
+                    if ( '' !== $fix_plain ) {
+                        $fix_violations = AGFO_AIM_Site_Policy::violations( $fix_plain );
+                        if ( count( $fix_violations ) < count( $policy_violations ) ) {
+                            $html              = $fix_html;
+                            $plain             = $fix_plain;
+                            $decoded           = $fix['decoded'];
+                            $response          = $fix['response'];
+                            $policy_violations = $fix_violations;
+                            $policy_retry      = true;
+                        }
+                    }
+                }
+            }
+
             return [
                 'html'         => $html,
                 'plain_text'   => $plain,
@@ -380,7 +425,11 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
                 'output_words'    => self::word_count( $plain ),
                 'requested_length'=> $length,
                 'effective_length'=> $effective_length,
-                'short_brief_mode'=> ( $short_expand || $academy_brief ),
+                'short_brief_mode'=> ( $short_expand || $academy_brief || $instruction_brief ),
+                'instruction_brief' => $instruction_brief, // NEW 17.22.0
+                'site_profile'      => class_exists( 'AGFO_AIM_Site_Policy' ) ? AGFO_AIM_Site_Policy::profile() : 'general', // NEW 17.22.0
+                'policy_retry'      => $policy_retry,
+                'policy_violations' => $policy_violations,
                 'academy_mode'    => $academy_mode,
                 'page_context_used' => $academy_mode && ! empty( $page_context['prompt'] ),
                 'context_meta_count' => (int) ( $page_context['meta_count'] ?? 0 ),
@@ -648,6 +697,19 @@ if ( ! class_exists( 'AGFO_AIM_Content_Transformer' ) ) {
             $raw = preg_replace( '#</?(?:html|head|body|script|style|iframe)[^>]*>#i', '', $raw );
             $raw = str_replace( [ "\r\n", "\r" ], "\n", (string) $raw );
             return trim( preg_replace( "/\n{3,}/", "\n\n", $raw ) );
+        }
+
+        /**
+         * NEW 17.22.0: does a short source read like a request to write something?
+         */
+        public static function looks_like_instruction( string $text ): bool {
+            $t = trim( preg_replace( '/\s+/u', ' ', $text ) );
+            if ( '' === $t ) {
+                return false;
+            }
+            return (bool) preg_match( '/^(please\s+|lütfen\s+)?(create|write|make|generate|draft|prepare|build|compose|produce|crea|escribe|redacta|genera|prepara|rédige|écris)\b/iu', $t )
+                || (bool) preg_match( '/(oluştur|yaz|hazırla|üret|kaleme al)(\s*(ır\s*mısın|ar\s*mısın|ur\s*musun|abilir\s*misin))?[.!?]*$/iu', $t )
+                || (bool) preg_match( '/\b(sayfası|yazısı|metni|makalesi|içeriği|açıklaması)\b.*\b(oluştur|yaz|hazırla|üret)/iu', $t );
         }
 
         private static function recommended_output_tokens( string $template_id, int $source_words, bool $from_scratch, bool $short_brief ): int {

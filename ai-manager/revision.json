@@ -1,6 +1,27 @@
 {
-  "current_version": "17.21.0",
+  "current_version": "17.22.0",
   "releases": [
+    {
+      "version": "17.22.0",
+      "date": "2026-12-06",
+      "type": "MINOR",
+      "summary": "Site profili tespiti; AGFO sitelerinde danışmanlık/hazırlık desteği yasağı; kısa talimatlar brief; Fusion nihai cevap.",
+      "files": [
+        "agfo-ai-manager.php",
+        "includes/core/class-site-policy.php",
+        "includes/core/class-request-guard.php",
+        "includes/content/class-content-transformer.php",
+        "includes/functions.php",
+        "includes/ajax/class-data.php",
+        "admin/class-admin.php",
+        "assets/js/classic-editor-content.js",
+        "tests/site-policy-tests.php",
+        "readme.txt",
+        "README.md",
+        "revision.txt",
+        "revision.json"
+      ]
+    },
     {
       "version": "17.21.0",
       "date": "2026-12-05",

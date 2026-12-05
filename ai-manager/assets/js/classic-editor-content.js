@@ -452,7 +452,10 @@
                 var html = htmlParts.join('\n');
                 var data = $.extend({}, last || {}, { input_words: countWords(source), output_words: countWords(html), truncated: truncated, parts: parts.length });
                 setResult(html, data);
-                if (truncated) {
+                var policyLeft = (last && last.policy_violations && last.policy_violations.length) ? last.policy_violations.length : 0; // NEW 17.22.0
+                if (policyLeft) {
+                    setStatus('AGFO site kuralı: ' + policyLeft + ' cümlede danışmanlık/hazırlık ifadesi kaldı. Yayınlamadan önce düzeltin.', 'failed');
+                } else if (truncated) {
                     setStatus((cfg.messages && cfg.messages.truncated) || 'Sonuç uzunluk sınırına takıldı.', 'failed');
                 } else if (data.translation) {
                     setStatus((cfg.messages && cfg.messages.translated) || 'Çeviri hazır.', 'complete');

@@ -183,6 +183,14 @@ public static function register_hooks(): void {
             }
         }
 
+        // NEW 17.22.0: site profile (auto-detected; AGFO sites = certification policy).
+        if ( isset( $_POST['agfo_aim_site_profile'] ) && class_exists( 'AGFO_AIM_Site_Policy' ) ) {
+            $sp = sanitize_key( wp_unslash( $_POST['agfo_aim_site_profile'] ) );
+            if ( isset( AGFO_AIM_Site_Policy::labels()[ $sp ] ) ) {
+                update_option( AGFO_AIM_Site_Policy::OPTION, $sp );
+            }
+        }
+
         // CHANGED: Save OpenRouter Fusion Manager settings from the main AGFO AI Manager page.
         if ( isset( $_POST['agfo_fusion_mode'] ) ) {
             $mode = sanitize_key( wp_unslash( $_POST['agfo_fusion_mode'] ) );
@@ -324,6 +332,25 @@ public static function register_hooks(): void {
                 $fusion_profiles = function_exists( 'agfo_openrouter_get_fusion_profiles' ) ? agfo_openrouter_get_fusion_profiles() : [];
                 $fusion_models   = (string) get_option( 'agfo_openrouter_fusion_analysis_models', '' );
                 ?>
+                <?php if ( class_exists( 'AGFO_AIM_Site_Policy' ) ) :
+                    $sp_saved    = sanitize_key( (string) get_option( AGFO_AIM_Site_Policy::OPTION, 'auto' ) );
+                    $sp_detected = AGFO_AIM_Site_Policy::detect( AGFO_AIM_Site_Policy::host() );
+                    $sp_labels   = AGFO_AIM_Site_Policy::labels();
+                ?>
+                <div style="margin-top:24px;padding:18px;border:1px solid #dcdcde;border-radius:10px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);">
+                    <h2 style="margin-top:0;">Site profili</h2>
+                    <label>
+                        <select name="agfo_aim_site_profile">
+                            <?php foreach ( $sp_labels as $sp_code => $sp_label ) : ?>
+                                <option value="<?php echo esc_attr( $sp_code ); ?>" <?php selected( $sp_saved, $sp_code ); ?>>
+                                    <?php echo esc_html( 'auto' === $sp_code ? $sp_label . ' — ' . ( $sp_labels[ $sp_detected ] ?? $sp_detected ) : $sp_label ); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <strong style="margin-left:10px;"><?php echo esc_html( AGFO_AIM_Site_Policy::is_certification() ? 'Danışmanlık / hazırlık desteği ifadeleri yasak' : 'Kısıt yok' ); ?></strong>
+                </div>
+                <?php endif; ?>
                 <div style="margin-top:24px;padding:18px;border:1px solid #dcdcde;border-radius:10px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);">
                     <h2 style="margin-top:0;">🧠 OpenRouter Fusion Manager</h2>
                     <p class="description">

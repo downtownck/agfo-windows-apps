@@ -51,6 +51,7 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
             add_filter( 'http_request_args', [ __CLASS__, 'filter_request_args' ], 8, 2 );
             add_filter( 'pre_http_request', [ __CLASS__, 'maybe_bridge_request' ], 8, 3 );
             add_filter( 'http_response', [ __CLASS__, 'repair_response' ], 8, 3 );
+            add_filter( 'http_response', [ __CLASS__, 'trim_fusion_response' ], 9, 3 ); // NEW 17.22.0
 
             add_action( 'wp_ajax_agfo_aim_guard_rules', [ __CLASS__, 'ajax_rules' ] );
             add_action( 'wp_ajax_agfo_aim_guard_reset', [ __CLASS__, 'ajax_reset' ] );
@@ -366,6 +367,11 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
                 self::log( 'AGFO_GUARD_PARAMS_REMOVED', [ 'provider' => $endpoint['provider'], 'model' => $model, 'params' => implode( ',', $removed ) ] );
             }
 
+            // NEW 17.22.0: site policy (AGFO certification sites: no consultancy / preparation support).
+            if ( class_exists( 'AGFO_AIM_Site_Policy' ) && ! self::header( $args, 'x-agfo-no-site-policy' ) ) {
+                $body = AGFO_AIM_Site_Policy::inject( $body, $endpoint['kind'] );
+            }
+
             // Re-encode only when something changed, and keep empty JSON objects intact.
             if ( $body !== $original ) {
                 $args['body'] = self::reencode( (string) $args['body'], $body );
@@ -450,6 +456,52 @@ if ( ! class_exists( 'AGFO_AIM_Request_Guard' ) ) {
         /**
          * http_response: learn from a refusal and repair the same request once.
          */
+        /**
+         * NEW 17.22.0: return only the final answer of an OpenRouter Fusion call (panel transcript and
+         * analysis are dropped). Callers that want the full report send the header x-agfo-fusion-full: 1.
+         */
+        public static function trim_fusion_response( $response, $args, $url ) {
+            if ( ! is_array( $response ) || ! is_array( $args ) || ! is_string( $url ) || ! empty( $args['stream'] ) ) {
+                return $response;
+            }
+            if ( 200 !== (int) wp_remote_retrieve_response_code( $response ) || self::header( $args, 'x-agfo-fusion-full' ) ) {
+                return $response;
+            }
+            $endpoint = self::endpoint( $url );
+            if ( null === $endpoint || 'openrouter' !== $endpoint['provider'] || 'chat' !== $endpoint['kind'] ) {
+                return $response;
+            }
+            $req = self::decode_body( $args );
+            $has_fusion = false;
+            foreach ( (array) ( $req['tools'] ?? [] ) as $tool ) {
+                if ( is_array( $tool ) && 'openrouter:fusion' === ( $tool['type'] ?? '' ) ) {
+                    $has_fusion = true;
+                    break;
+                }
+            }
+            if ( ! $has_fusion && 'openrouter/fusion' !== strtolower( (string) ( $req['model'] ?? '' ) ) ) {
+                return $response;
+            }
+            $raw  = (string) wp_remote_retrieve_body( $response );
+            $data = json_decode( $raw, true );
+            $content = $data['choices'][0]['message']['content'] ?? null;
+            if ( ! is_string( $content ) || ! function_exists( 'agfo_openrouter_fusion_final_answer' ) ) {
+                return $response;
+            }
+            $answer = agfo_openrouter_fusion_final_answer( $content );
+            if ( $answer === $content ) {
+                return $response;
+            }
+            $data['choices'][0]['message']['content'] = $answer;
+            $data['agfo_fusion_report']               = $content;
+            $json = wp_json_encode( $data );
+            if ( is_string( $json ) ) {
+                $response['body'] = $json;
+                self::log( 'AGFO_GUARD_FUSION_TRIMMED', [ 'from' => strlen( $content ), 'to' => strlen( $answer ) ] );
+            }
+            return $response;
+        }
+
         public static function repair_response( $response, $args, $url ) {
             if ( ! is_array( $response ) || ! is_array( $args ) || ! is_string( $url ) || self::is_raw( $args ) ) {
                 return $response;

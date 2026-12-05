@@ -2,10 +2,14 @@
 
 AGFO ekosisteminin merkezi AI sağlayıcı, model, yetenek, iş kuyruğu, medya ve maliyet yönetim katmanıdır.
 
-**Version:** 17.21.0  
+**Version:** 17.22.0  
 **Requires WordPress:** 6.0+  
 **Requires PHP:** 7.4+
 
+
+## 17.22.0 — Site profili ve AGFO belgelendirme kuralı
+
+Site profili alan adından tespit edilir (agfo* → Belgelendirme, gcts.com.tr → Danışmanlık, cemalkara.com / panlectic.info → Şahsi; Ayarlar'dan değiştirilebilir). AGFO sitelerinde Request Guard her AI isteğine site kuralı ekler: AGFO'nun danışmanlık, hazırlık veya uygulama desteği sunduğu yazılamaz. İçerik Stüdyosu ihlal eden sonucu bir kez yeniden yazdırır, kalanı uyarı olarak gösterir. Kısa talimatlar brief olarak işlenir (4000 token). OpenRouter Fusion yanıtından eklentilere yalnız nihai cevap döner; Chat Test tam raporu gösterir.
 
 ## 17.21.0 — OpenRouter yönlendiricileri ve Fusion buketleri model olarak
 

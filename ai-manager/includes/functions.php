@@ -1034,6 +1034,13 @@ function agfo_api_post(string $url, array $headers, $body, array $options = []):
     // CHANGED 16.1.0: NVIDIA NIM kuyruklu calisir; cagiran timeout belirtmediyse nvidia icin varsayilan 120sn.
     $default_timeout = ($provider_code === 'nvidia') ? 120 : (($provider_code === 'freellmapi') ? 90 : 60); // CHANGED 17.17.0: FreeLLMAPI ucretsiz saglayicilar arasinda yeniden dener
     $timeout       = isset($options['timeout']) ? max(5, min(180, (int) $options['timeout'])) : $default_timeout;
+    // NEW 17.22.0: Fusion runs a multi-model panel with web search; it needs much longer than one model.
+    if ($provider_code === 'openrouter' && $timeout < 170) {
+        $fusion_model = strtolower((string) ($options['model'] ?? ''));
+        if ('' === $fusion_model && is_array($body)) $fusion_model = strtolower((string) ($body['model'] ?? ''));
+        if ('' === $fusion_model && is_string($body) && preg_match('/"model"\s*:\s*"([^"]+)"/', $body, $fm)) $fusion_model = strtolower($fm[1]);
+        if (0 === strpos($fusion_model, 'fusion:') || 'openrouter/fusion' === $fusion_model) $timeout = 170;
+    }
     // CHANGED 16.2.0: opsiyonel gercek-zamanli asama bildirimi (async job / progress bar icin).
     $progress = (isset($options['progress']) && is_callable($options['progress'])) ? $options['progress'] : null;
     // CHANGED 16.6.0: opsiyonel yetenek etiketi. Gecirilmezse 'chat' kabul edilir;
@@ -2322,6 +2329,32 @@ if (!function_exists('agfo_openrouter_maybe_apply_fusion_tools')) {
         }
 
         return $body;
+    }
+}
+
+if (!function_exists('agfo_openrouter_fusion_final_answer')) {
+    /**
+     * NEW 17.22.0: OpenRouter Fusion yaniti panel cevaplarini, "## Analysis" bolumunu ve en sonda
+     * nihai cevabi tek metinde dondurur. Nihai cevap bulunursa yalniz o, bulunamazsa metnin tamami doner.
+     */
+    function agfo_openrouter_fusion_final_answer(string $content): string {
+        $text = str_replace("\r\n", "\n", $content);
+        if (!preg_match('/^\s*#{1,3}\s*Panel responses\b/i', $text)) return $content;
+        if (!preg_match('/\n#{1,3}\s*Analysis\s*\n/i', $text, $m, PREG_OFFSET_CAPTURE)) return $content;
+        $after = substr($text, $m[0][1] + strlen($m[0][0]));
+        $paras = preg_split('/\n\s*\n/', trim($after));
+        $i = 0;
+        $n = count($paras);
+        while ($i < $n) {
+            $p = trim($paras[$i]);
+            $is_header = (bool) preg_match('/^(\*\*[^*\n]+\*\*:?|#{2,6}\s.+)$/', $p);
+            $is_list   = (bool) preg_match('/^\s*([-*•]|\d+[.)])\s/', $p);
+            if (!$is_header && !$is_list) break;
+            $i++;
+        }
+        if ($i >= $n) return $content;
+        $answer = trim(implode("\n\n", array_slice($paras, $i)));
+        return '' === $answer ? $content : $answer;
     }
 }
 

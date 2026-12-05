@@ -1,3 +1,26 @@
+Tarih: 2026-12-06
+Eski Versiyon: 17.21.0
+Yeni Versiyon: 17.22.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php; includes/core/class-site-policy.php (yeni); includes/core/class-request-guard.php; includes/content/class-content-transformer.php; includes/functions.php; includes/ajax/class-data.php; admin/class-admin.php; assets/js/classic-editor-content.js; tests/site-policy-tests.php (yeni); readme.txt; README.md; revision.txt; revision.json
+
+Özet: Site profili tespiti ve AGFO sitelerinde danışmanlık/hazırlık desteği yasağı; kısa talimatlar brief; Fusion nihai cevap.
+
+Yapılanlar:
+- AGFO_AIM_Site_Policy: profile() (agfo_aim_site_profile: auto|certification|consultancy|personal|general), detect(), rules(), violations(), inject().
+- Request Guard: AGFO sitelerinde chat/responses/claude/gemini isteklerine site kuralı (x-agfo-no-site-policy ile atlanır); OpenRouter Fusion yanıtında yalnız nihai cevap (x-agfo-fusion-full ile tam rapor; tam metin agfo_fusion_report alanında).
+- İçerik Stüdyosu: site kuralı sistem mesajında; ihlalde tek tekrar; policy_violations / policy_retry / site_profile alanları; editörde uyarı.
+- Kısa talimat (≤30 kelime, "oluştur/yaz/hazırla", "create/write …") brief olarak işlenir; brief + "Benzer uzunluk" → 500–900 kelime hedefi, en az 4000 token.
+- agfo_api_post: OpenRouter fusion:* ve openrouter/fusion için zaman aşımı en az 170 sn.
+- Ayarlar: Site profili kartı.
+- Testler: S1–S17.
+
+Geriye Uyumluluk: AGFO sitelerinde AI çıktıları artık danışmanlık/hazırlık desteği ifadesi içermez. Diğer siteler etkilenmez.
+
+Migration: Gerekmiyor.
+
+====================================================================================================
+
 Tarih: 2026-12-05
 Eski Versiyon: 17.20.0
 Yeni Versiyon: 17.21.0

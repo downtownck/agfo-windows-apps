@@ -3,7 +3,7 @@ Contributors: agfocert
 Tags: ai, image-generation, featured-image, music-generation, tts, gemini, wordpress
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 17.21.0
+Stable tag: 17.22.0
 License: GPL-2.0-or-later
 
 Central AI provider, capability, persistent job, private asset and budget management for the AGFO ecosystem.
@@ -33,6 +33,12 @@ Existing public agfo_* APIs, AJAX action names, option keys and data/data.json r
 5. Verify the storage directory is outside the web root and writable.
 
 == Changelog ==
+
+= 17.22.0 =
+* Site profili otomatik tespit edilir: alan adı agfo ile başlayan siteler Belgelendirme (AGFO), gcts.com.tr Danışmanlık, cemalkara.com ve panlectic.info Şahsi. Ayarlar'dan elle değiştirilebilir.
+* AGFO sitelerinde tüm AI isteklerine site kuralı eklenir: AGFO'nun danışmanlık, belgelendirmeye hazırlık, uygulama/kurulum desteği gibi hizmet sunduğu yazılamaz. İçerik Stüdyosu sonucu bu ifadeleri içerirse bir kez yeniden yazdırılır; kalanlar uyarı olarak gösterilir.
+* İçerik Stüdyosu: kısa bir talimat ("… sayfası yaz", "Create a … page") her modda brief olarak işlenir; tam sayfa için çıktı sınırı 4000 token.
+* OpenRouter Fusion: eklentilere yalnız nihai cevap döner (panel cevapları ve analiz atılır); Chat Test tam raporu gösterir. Fusion istekleri için zaman aşımı 170 sn.
 
 = 17.21.0 =
 * OpenRouter yönlendiricileri model listesinde: openrouter/auto, auto-beta, auto-code, pareto-code, free, fusion — en üstte.
