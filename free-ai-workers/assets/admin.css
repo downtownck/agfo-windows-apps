@@ -1,0 +1,22 @@
+/* AGFO Free AI Workers — admin. Links are never underlined. */
+.agfo-faw a, .agfo-faw .button-link { text-decoration: none; }
+.agfo-faw a:hover, .agfo-faw a:focus, .agfo-faw .button-link:hover { text-decoration: none; color: #135e96; }
+.agfo-faw .agfo-faw-card { background: #fff; border: 1px solid #dcdcde; border-radius: 10px; padding: 16px 26px; margin-top: 16px; max-width: 1100px; }
+.agfo-faw-filters { margin: 16px 0 10px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.agfo-faw-table td { vertical-align: top; }
+.agfo-faw-table textarea { width: 100%; min-width: 220px; font-size: 13px; }
+.agfo-faw-table th:nth-child(3), .agfo-faw-table th:nth-child(4) { width: 30%; }
+.agfo-faw-sentence { font-size: 13px; line-height: 1.5; }
+.agfo-faw-meta { color: #646970; font-size: 12px; margin-top: 6px; }
+.agfo-faw-rule { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: #f0f0f1; }
+.agfo-faw-rule.rule-brc, .agfo-faw-rule.rule-consult { background: #fcf0f1; color: #b32d2e; }
+.agfo-faw-rule.rule-dropped, .agfo-faw-rule.rule-cycle { background: #fcf9e8; color: #8a6d00; }
+.agfo-faw-rule.rule-address { background: #f0f6fc; color: #135e96; }
+.agfo-faw-actions { white-space: nowrap; }
+.agfo-faw-actions .button, .agfo-faw-actions .button-link { display: block; margin: 0 0 6px; text-align: center; }
+.agfo-faw-status { display: block; font-weight: 600; margin-bottom: 6px; }
+.agfo-faw-check { display: inline-block; margin: 0 16px 6px 0; }
+.agfo-faw-buttons { margin: 10px 0; }
+.agfo-faw-log { white-space: pre-wrap; font-size: 12px; max-height: 600px; overflow: auto; }
+.agfo-faw-empty { margin-top: 26px; font-size: 14px; color: #646970; }
+.agfo-faw-pages a, .agfo-faw-pages strong { margin-right: 6px; }

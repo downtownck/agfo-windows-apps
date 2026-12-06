@@ -1,0 +1,20 @@
+Tarih: 2026-12-06
+Eski Versiyon: —
+Yeni Versiyon: 1.0.0
+Değişiklik Tipi: MAJOR (ilk sürüm)
+Değişen Dosyalar: agfo-free-ai-workers.php; includes/class-faw-settings.php; includes/class-faw-ai.php; includes/class-faw-store.php; includes/class-faw-compliance.php; includes/class-faw-scanner.php; includes/class-faw-admin.php; includes/class-faw-github-updater.php; assets/admin.css; assets/admin.js; tests/compliance-tests.php; readme.txt; README.md; revision.txt
+
+Özet: Ücretsiz modellerle çalışan arka plan işçileri; ilk modül İçerik uyum denetimi.
+
+Yapılanlar:
+- Model zinciri: FreeLLMAPI auto → OpenRouter openrouter/free (+1 isteğe bağlı); AI Manager agfo_api_post ile (Request Guard, site kuralı dahil); OpenAI uyumlu, Claude ve Gemini biçimleri.
+- Bulgu tablosu (wp_agfo_faw_findings), durumlar: İncelenecek / Uygulandı / Onaylandı / Reddedildi.
+- Tarayıcı: bu site WP_Query, diğer siteler REST; 5 dakikalık cron; değişmeyen sayfa ve modelin temize çıkardığı cümle tekrar sorulmaz.
+- Uyum kuralları: BRCGS adı, danışmanlık ifadesi, bırakılan hizmet, eski adres, BRCGS/IFS denetim döngüsü.
+- Yönetim: İncele / Tara / Ayarlar / Kayıt; "Şimdi işle", "Modeli dene".
+- GitHub güncelleyici (AI Manager'dakinin uyarlaması).
+- Testler: C1–C16.
+
+Geriye Uyumluluk: —
+
+Migration: —

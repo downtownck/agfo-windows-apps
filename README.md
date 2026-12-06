@@ -12,6 +12,7 @@
 | AGFO Router Connect | `router-connect/` | `router-connect-vX.Y.Z` | `AGFO-Router-Connect-vX.Y.Z-Kurulum.zip` (`Derle-ve-Kur.cmd`: EXE kullanıcının bilgisayarında derlenip kurulur; uygulama içi güncelleme aynı paketi SHA-256 doğrulamasıyla kullanır) |
 | AGFO Mihenk | `mihenk/` | `mihenk-vX.Y.Z` | `AGFO-Mihenk-vX.Y.Z-Kurulum.zip` (`Derle-ve-Kur.cmd`: EXE kullanıcının bilgisayarında derlenip kurulur; uygulama içi SESSİZ güncelleme `AGFO-Mihenk.exe` dosyasını indirir) |
 | AGFO AI Manager (WordPress) | `ai-manager/` | `ai-manager-vX.Y.Z` | `agfo-ai-manager-X.Y.Z.zip` (siteler Eklentiler ekranından GitHub'dan günceller; `data/data.json` korunur) |
+| AGFO Free AI Workers (WordPress) | `free-ai-workers/` | `free-ai-workers-vX.Y.Z` | `agfo-free-ai-workers-X.Y.Z.zip` (AI Manager ile ücretsiz modellerle arka plan işçileri; GitHub'dan güncellenir) |
 
 ## Güncelleme nasıl yayılır
 1. Kod değişir, uygulamadaki sürüm numarası yükseltilir (System Care: `care_core.py` `VERSION`; SuperTools: `scanner_core.py` `APP_VERSION`; BackupSync: tüm dosyalardaki sürüm, test ile denetlenir; AI Editor: `agfo_editor_core.py` `VERSION`; AI Manager: eklenti başlığı `Version` + `AGFO_AIM_VERSION`; Phantom Shot: `phantom_core.py` `VERSION`; Mic Monitor: `mic_core.py` `VERSION`; Subscription Manager: `subscription_core.py` `VERSION`; Router Connect: `router_core.py` `VERSION`; Mihenk: `mihenk_core.py` `VERSION`).

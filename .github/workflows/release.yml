@@ -6,6 +6,7 @@ name: Release
 #   supertools-vX.Y.Z   -> AGFO-SuperTools-vX.Y.Z.update.zip (Guncelleme Merkezi paketi) + tam kurulum ZIP'i
 #   backupsync-vX.Y.Z   -> AGFO-BackupSync-Setup.exe + AGFO-BackupSync.exe (Windows'ta derlenir) + kaynak ZIP
 #   ai-manager-vX.Y.Z   -> agfo-ai-manager-X.Y.Z.zip (WordPress eklentisi; siteler GitHub'dan gunceller)
+#   free-ai-workers-vX.Y.Z -> agfo-free-ai-workers-X.Y.Z.zip (WordPress eklentisi; siteler GitHub'dan gunceller)
 #   ai-editor-vX.Y.Z    -> AGFO-AI-Editor.exe (Windows'ta derlenir) + AGFO-AI-Editor-Kur.cmd (yoneticisiz kurulum) + ekran goruntusu
 #   phantom-shot-vX.Y.Z -> AGFO-Phantom-Shot-vX.Y.Z-Kurulum.zip (Derle-ve-Kur.cmd: EXE kullanicinin PC'sinde derlenir) + AGFO-Phantom-Shot.exe (uygulama ici guncelleme)
 #   mic-monitor-vX.Y.Z  -> AGFO-Mic-Monitor-vX.Y.Z-Kurulum.zip (Derle-ve-Kur.cmd) + AGFO-Mic-Monitor.exe (uygulama ici guncelleme)
@@ -39,6 +40,7 @@ jobs:
       sm: ${{ steps.d.outputs.sm }}
       rn: ${{ steps.d.outputs.rn }}
       mh: ${{ steps.d.outputs.mh }}
+      fw: ${{ steps.d.outputs.fw }}
     steps:
       - uses: actions/checkout@v4
       - id: d
@@ -65,6 +67,8 @@ jobs:
           echo "rn=$(need router-connect-v$RN)" >> "$GITHUB_OUTPUT"
           MH=$(sed -n "s/^VERSION = '\([0-9.]*\)'/\1/p" mihenk/mihenk_core.py)
           echo "mh=$(need mihenk-v$MH)" >> "$GITHUB_OUTPUT"
+          FW=$(sed -n "s/^define( 'AGFO_FAW_VERSION', *'\([0-9.]*\)' );/\1/p" free-ai-workers/agfo-free-ai-workers.php)
+          echo "fw=$(need free-ai-workers-v$FW)" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
   system-care:
@@ -273,6 +277,38 @@ jobs:
         run: |
           NOTES=".github/release-notes/${TAG}.md"; [ -f "$NOTES" ] || { echo "AGFO AI Manager ${VERSION}" > /tmp/notes.md; NOTES=/tmp/notes.md; }
           gh release create "$TAG" out/* --title "AGFO AI Manager ${VERSION}" --notes-file "$NOTES" --target "$GITHUB_SHA"
+
+  free-ai-workers:
+    needs: detect
+    if: needs.detect.outputs.fw != ''
+    runs-on: ubuntu-latest
+    env: { TAG: '${{ needs.detect.outputs.fw }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Surum / etiket denetimi
+        run: |
+          V="${TAG#free-ai-workers-v}"
+          C=$(sed -n "s/^define( 'AGFO_FAW_VERSION', *'\([0-9.]*\)' );/\1/p" free-ai-workers/agfo-free-ai-workers.php)
+          H=$(sed -n 's/^ \* Version: *\([0-9.]*\).*/\1/p' free-ai-workers/agfo-free-ai-workers.php)
+          [ "$V" = "$C" ] && [ "$V" = "$H" ] || { echo "Etiket $V / AGFO_FAW_VERSION $C / baslik $H uyusmuyor"; exit 1; }
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+      - name: PHP ayrisma + testler
+        working-directory: free-ai-workers
+        run: |
+          find . -name '*.php' -print0 | xargs -0 -n1 php -l > /tmp/lint.txt || { grep -v '^No syntax errors' /tmp/lint.txt; exit 1; }
+          for t in tests/*-tests.php; do echo "== $t"; php "$t" | tail -3 || exit 1; php "$t" > /dev/null || { echo "FAIL $t"; exit 1; }; done
+      - name: Paketle
+        run: |
+          mkdir -p out pkg
+          rsync -a --exclude '.git' --exclude 'tests' free-ai-workers/ pkg/agfo-free-ai-workers/
+          (cd pkg && zip -qr "../out/agfo-free-ai-workers-${VERSION}.zip" agfo-free-ai-workers)
+          unzip -l "out/agfo-free-ai-workers-${VERSION}.zip" | grep -q 'agfo-free-ai-workers/agfo-free-ai-workers.php'
+          (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - name: Yayinla
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          NOTES=".github/release-notes/${TAG}.md"; [ -f "$NOTES" ] || { echo "AGFO Free AI Workers ${VERSION}" > /tmp/notes.md; NOTES=/tmp/notes.md; }
+          gh release create "$TAG" out/* --title "AGFO Free AI Workers ${VERSION}" --notes-file "$NOTES" --target "$GITHUB_SHA"
 
   ai-editor:
     needs: detect
