@@ -6,6 +6,7 @@ Tunel yapilandirmalari WireGuard'in kendi klasorune (Program Files\\WireGuard\\D
 WireGuard yoneticisi bunlari DPAPI ile sifreler (.conf.dpapi). Ozel anahtar System Care'in klasorlerinde tutulmaz.
 Yapilandirma dosyalari VPN saglayicisindan (Proton VPN, Mullvad ...) ya da kendi sunucunuzdan gelir.
 """
+import json
 import os
 import pathlib
 import re
@@ -262,22 +263,81 @@ def openvpn_state(log_text):
 
 
 # --------------------------------------------------------------------------- Tailscale cikis noktalari (exit node)
-# Yurt disindayken Turkiye'deki bir bilgisayardan, Turkiye'deyken yurt disindaki sunucudan (Hetzner) internete cikmak icin.
+# Kendi sunucunuz / NAS'iniz uzerinden internete cikmak icin (ornegin yurt disindayken kendi ulkenizin IP'si).
 TS_PKG = 'Tailscale.Tailscale'
 TS_ADMIN_URL = 'https://login.tailscale.com/admin/machines'
-# Linux sunucuyu (Hetzner, netcup ... CyberPanel olanlar dahil) Tailscale cikis noktasi yapan tek satir.
+# Linux sunucuyu (kiralik sunucu / VPS; CyberPanel olanlar dahil) Tailscale cikis noktasi yapan tek satir.
 # - Tailscale zaten bagliysa yalniz cikis noktaligini acar (ad/DNS degismez); degilse kurar ve verilen adla giris baglantisi verir.
 # - firewalld calisiyorsa (CyberPanel'in varsayilani) maskelemeyi acar ve tailscale0'i guvenilir bolgeye alir (Tailscale belgesindeki bilinen
 #   sorun: firewalld iletilen trafigi dusurur); CSF / ufw varsa onlarda da iletime izin verir; hicbiri yoksa guvenlik duvarina dokunmaz.
-# - Guvenlik duvari yeniden yuklendiyse tailscaled yeniden baslatilir (kendi kurallari silinmis olabilir) - 4.3.2'deki netcup sorunu.
+# - Guvenlik duvari yeniden yuklendiyse tailscaled yeniden baslatilir (kendi kurallari silinmis olabilir) - 4.3.2'de gorulen sorun.
 # - Sonunda tani calisir: TAMAM / SORUN satirlari ve sunucunun dis IP'si.
 # - --accept-dns=false: sunucunun DNS ayari (web siteleri, e-posta) degismez.
-EXIT_NODE_SERVERS = {
-    # anahtar: (gorunen ad, Tailscale makine adi, aciklama)
-    'hetzner': ('Hetzner', 'hetzner-cikis', 'yabancı IP'),
-    'netcup': ('netcup', 'netcup-cikis', 'yabancı IP — netcup sunucusu'),
-}
 _HOST_RX = re.compile(r'^[a-z0-9][a-z0-9-]{0,62}$')
+DEFAULT_EXIT_HOST = 'cikis-sunucusu'
+
+# 4.8: cikis sunuculari kullanici tanimli (uygulamada kimseye ozel sunucu yok). Kayit: ayarlarda 'ts_exit_servers';
+# baska bilgisayara tasimak icin profil dosyasi (JSON) ile ice / disa aktarilir.
+EXIT_KINDS = {'linux': 'Linux sunucu', 'nas': 'NAS (Docker)'}
+EXIT_PROFILE_FORMAT = 'agfo-system-care-exit-servers'
+
+
+def normalize_exit_servers(items):
+    """[{name, host, kind, label}] -> dogrulanmis liste; gecersizler atlanir, ayni makine adi bir kez."""
+    out, seen = [], set()
+    for it in items or []:
+        if not isinstance(it, dict):
+            continue
+        host = str(it.get('host') or '').strip().lower()
+        name = re.sub(r'\s+', ' ', str(it.get('name') or '')).strip()[:40] or host
+        kind = str(it.get('kind') or 'linux').strip().lower()
+        label = re.sub(r'\s+', ' ', str(it.get('label') or '')).strip()[:60]
+        if not _HOST_RX.match(host) or kind not in EXIT_KINDS or host in seen:
+            continue
+        seen.add(host)
+        out.append({'name': name, 'host': host, 'kind': kind, 'label': label})
+    return out
+
+
+def export_exit_profile(servers):
+    return json.dumps({'format': EXIT_PROFILE_FORMAT, 'version': 1, 'servers': normalize_exit_servers(servers)}, ensure_ascii=False, indent=1)
+
+
+def parse_exit_profile(text):
+    try:
+        d = json.loads(text)
+    except ValueError as e:
+        raise ValueError('Dosya okunamadı (JSON değil): %s' % e)
+    if isinstance(d, list):
+        items = d
+    elif isinstance(d, dict) and d.get('format') == EXIT_PROFILE_FORMAT:
+        items = d.get('servers') or []
+    else:
+        raise ValueError('Bu bir System Care çıkış sunucusu profili değil.')
+    out = normalize_exit_servers(items)
+    if not out:
+        raise ValueError('Profilde geçerli sunucu yok (makine adı: küçük harf, rakam, tire).')
+    return out
+
+
+def merge_exit_servers(old, new):
+    """Ayni makine adi: yeni kayit kazanir; digerleri korunur."""
+    by = {s['host']: s for s in normalize_exit_servers(old)}
+    for s in normalize_exit_servers(new):
+        by[s['host']] = s
+    return list(by.values())
+
+
+def node_location(node, servers=()):
+    """Tailscale dugumu -> konum metni: Mullvad sehir/ulke, kayitli sunucu etiketi, yoksa genel."""
+    loc = ', '.join(x for x in (node.get('city'), node.get('country')) if x)
+    if loc:
+        return loc
+    name = (node.get('name') or '').lower()
+    for s in servers or ():
+        if s['host'] == name or name.startswith(s['host'] + '-') or name.startswith(s['host'] + '.'):
+            return s['label'] or ('%s — %s' % (s['name'], EXIT_KINDS[s['kind']]))
+    return 'kendi sunucunuz / NAS' if node.get('os') == 'linux' else 'kendi cihazınız'
 
 
 # Sunucuda ne oldugunu gosteren tani (yalniz okur). Kurulumun sonunda da calisir.
@@ -317,7 +377,7 @@ fi
 """
 
 
-def linux_exit_node_body(hostname='hetzner-cikis'):
+def linux_exit_node_body(hostname=DEFAULT_EXIT_HOST):
     """Okunur kurulum betigi (root olarak calisir; tekrar calistirmak guvenli)."""
     if not _HOST_RX.match(hostname or ''):
         raise ValueError('Geçersiz makine adı: %r' % hostname)
@@ -375,7 +435,7 @@ fi
 
 
 def _as_root_oneliner(body: str) -> str:
-    """Betigi SSH oturumuna / AGFO Root Terminal'e tek satir olarak gonderilebilir hale getirir (tirnak sorunu yok)."""
+    """Betigi SSH oturumuna / sunucu paneli terminaline tek satir olarak gonderilebilir hale getirir (tirnak sorunu yok)."""
     import base64
     import gzip
     # gzip: tek satir kisa kalsin (terminal satir siniri 4096); mtime=0: ayni betik hep ayni satiri uretir
@@ -383,14 +443,13 @@ def _as_root_oneliner(body: str) -> str:
     return 'echo %s | base64 -d | gunzip | sudo bash' % b64
 
 
-def linux_exit_node_script(hostname='hetzner-cikis'):
+def linux_exit_node_script(hostname=DEFAULT_EXIT_HOST):
     return _as_root_oneliner(linux_exit_node_body(hostname))
 
 
 EXIT_NODE_DIAG_BODY = '# AGFO System Care - Tailscale cikis noktasi tanisi (yalniz okur)\n' + _EXIT_DIAG
 EXIT_NODE_DIAG_CMD = _as_root_oneliner(EXIT_NODE_DIAG_BODY)
-LINUX_EXIT_NODE_SCRIPT = linux_exit_node_script('hetzner-cikis')
-NETCUP_EXIT_NODE_SCRIPT = linux_exit_node_script('netcup-cikis')
+LINUX_EXIT_NODE_SCRIPT = linux_exit_node_script(DEFAULT_EXIT_HOST)
 
 
 # Tailscale NAS'ta zaten kuruluysa (UGOS uygulama merkezi ya da Docker): SSH ile tek satir. IP yonlendirmeyi acar, tailscale'i
@@ -405,12 +464,15 @@ NAS_EXIT_NODE_CMD = (
     "else echo TAILSCALE BULUNAMADI; fi; fi'")
 
 
-# UGREEN NAS (UGOS Pro, Docker uygulamasi > Proje > Olustur) icin: Turkiye'deki NAS, yurt disindayken Turk IP'si veren cikis noktasi olur.
-UGREEN_COMPOSE = """services:
+# NAS (Docker / Container Manager > Proje > Olustur) icin: NAS, bulundugu yerin IP'si ile cikis noktasi olur.
+def nas_compose(hostname='nas-cikis'):
+    if not _HOST_RX.match(hostname or ''):
+        raise ValueError('Geçersiz makine adı: %r' % hostname)
+    return """services:
   tailscale:
     image: tailscale/tailscale:latest
     container_name: tailscale-cikis
-    hostname: ugreen-turkiye
+    hostname: %s
     network_mode: host
     cap_add:
       - NET_ADMIN
@@ -422,9 +484,9 @@ UGREEN_COMPOSE = """services:
     environment:
       - TS_STATE_DIR=/var/lib/tailscale
       - TS_USERSPACE=false
-      - TS_EXTRA_ARGS=--advertise-exit-node --hostname=ugreen-turkiye
+      - TS_EXTRA_ARGS=--advertise-exit-node --hostname=%s
     restart: unless-stopped
-"""
+""" % (hostname, hostname)
 
 
 def find_tailscale(env=None, exists=os.path.isfile):

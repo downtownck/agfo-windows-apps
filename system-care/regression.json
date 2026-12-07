@@ -5,7 +5,6 @@
  "public_surfaces": {
   "tabs": [
    "Genel bakış",
-   "AI asistan",
    "Motorlar",
    "Temizlik",
    "Bloatware",
@@ -163,16 +162,7 @@
   "app_update_recovery": "Uygulama guncellemeleri: sessiz (--silent) -> basarisizsa bir kez pencereli (--interactive); uygulama acik -> \"Uygulama acik\"; farkli kurulum turu / 0x8A150114 -> \"Yeniden kurulmali\" + Kaldirip yeniden kur (winget uninstall + install); Ayrinti sutunu WinGet nedenini gosterir",
   "vpn": "WireGuard for Windows (WireGuard.WireGuard): wireguard.exe /installtunnelservice <Data\\Configurations\\ad.conf[.dpapi]> ve /uninstalltunnelservice <ad>; tek etkin tunel; meta %LOCALAPPDATA%\\AGFO\\SystemCare\\vpn-tunnels.json (anahtar yok); gecikme ping; gorunen IP https://ifconfig.co/json; vpn-status: WireGuardTunnel$* hizmetleri + wg show dump",
   "vpngate": "VPN Gate (https://www.vpngate.net/api/iphone/, 1 saat onbellek vpngate/list.csv); OpenVPN Community (OpenVPNTechnologies.OpenVPN) openvpn.exe --config current.ovpn --log openvpn.log; betik/eklenti calistiran yonergeler atilir; auth-user-pass -> auth.txt (vpn/vpn); surec PID settings.vpngate_active; tek VPN",
-  "tailscale": "Tailscale (Tailscale.Tailscale) cikis noktalari: tailscale status --json, set --exit-node=<ip> --exit-node-allow-lan-access=true, set --exit-node=, set --advertise-exit-node; UGREEN Docker Compose (hostname ugreen-turkiye, Turk IP) ve Hetzner kurulum komutu (hetzner-cikis, yabanci IP) panoya; tek VPN kurali (WireGuard/OpenVPN kapatilir)",
-  "ai_manager": {
-   "endpoint": "/wp-json/agfo-ai/v1/editor/chat (yoksa /?rest_route=), ping/info",
-   "auth": "X-AGFO-Editor-Token: agfoed.<uid>.<id>.<secret> (AI Editor ile ayni anahtar turu)",
-   "profile": "system_care (AI Manager 17.16+; eskide instruction ile)",
-   "storage": "settings.json > ai {url, token(dpapi), user, password(dpapi), mask, source}; depoya/paket icine girmez",
-   "privacy": "build_document + mask_private: kullanici/bilgisayar adi, e-posta, seri no, MAC, genel IP, anahtarlar maskelenir; yerel/Tailscale IP kalir",
-   "limits": "document <= 58000, mesaj <= 19000, son 12 tur",
-   "actions": "Yanit sonu tek satir: AGFO_ACTIONS: [{type,name,risk,why}]; type: startup_disable|startup_enable|service_stop|service_start|service_manual|service_disabled|service_auto|process_end|open_page|open_settings(ms-settings:)"
-  }
+  "tailscale": "Tailscale (Tailscale.Tailscale) cikis noktalari: tailscale status --json, set --exit-node=<ip> --exit-node-allow-lan-access=true, set --exit-node=, set --advertise-exit-node; UGREEN Docker Compose (hostname ugreen-turkiye, Turk IP) ve Hetzner kurulum komutu (hetzner-cikis, yabanci IP) panoya; tek VPN kurali (WireGuard/OpenVPN kapatilir)"
  },
  "removed_surfaces": [
   {
@@ -835,13 +825,6 @@
    "required_for_package": false
   },
   {
-   "id": "SC-092",
-   "purpose": "AI onerileri: AGFO_ACTIONS ayristirma, beyaz liste, gercek kayitlarla dogrulama, kritik servis/surec korumasi, varsayilan yalniz guvenli isaretli, onayli uygulama isleri",
-   "type": "unit+gui",
-   "script": "tests/test_core.py::ai_actions, tests/test_gui_nav.py",
-   "required_for_package": true
-  },
-  {
    "id": "SC-093",
    "purpose": "Internet hizi: DNS olcerek oneri (kucuk farkta/Tailscale DNS te degistirmez), SpeedDuplex otomatik, DO kapat, WU hizmeti onerilmez; uygulama tweak-write plani + nic-speed-set (admin); DNS yonetimi hiz testi ve uygula/DHCP",
    "type": "unit+gui+windows",
@@ -864,7 +847,7 @@
   },
   {
    "id": "SC-096",
-   "purpose": "ViVeTool: sabit surum+SHA-256 indirme, ID dogrulama, /query ayristirma, sozluk arama, degisiklikten once /export, tek UAC, yalniz kendi ViVeTool.exe ve izinli komutlar; Windows CI da gercek ac/sorgula/sifirla; 4.6.2: onay kutulu coklu secim + listeler arasi esitleme, okunur ad/alan, AI aciklama (yalniz istenen ID, onbellek)",
+   "purpose": "ViVeTool: sabit surum+SHA-256 indirme, ID dogrulama, /query ayristirma, sozluk arama, degisiklikten once /export, tek UAC, yalniz kendi ViVeTool.exe ve izinli komutlar; Windows CI da gercek ac/sorgula/sifirla; 4.6.2: onay kutulu coklu secim + listeler arasi esitleme, okunur ad/alan",
    "type": "unit+gui+windows",
    "script": "tests/test_core.py::vive_tool, tests/test_gui_nav.py, tests/test_windows.py (vive.*)",
    "required_for_package": true

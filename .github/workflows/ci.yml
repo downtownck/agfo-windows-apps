@@ -145,5 +145,19 @@ jobs:
           if (-not $fin) { $p.Kill(); throw 'zaman asimi' }
           if (-not (Test-Path $out)) { throw 'oz-denetim dosyasi yok' }
           $t = Get-Content $out -Raw; Write-Host $t
-          if ($t -notmatch '^OK \S+ pages=32 ui=modern frozen=True mods=ttkbootstrap PIL paramiko') { throw 'oz-denetim basarisiz' }
+          if ($t -notmatch '^OK \S+ pages=31 ui=modern frozen=True mods=ttkbootstrap PIL paramiko') { throw 'oz-denetim basarisiz' }
           Get-ChildItem 'dist-rt\AGFO System Care' | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+      - name: Store kipi oz-denetimi + MSIX paketi (deneme kimligi)
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'selftest-store.txt'
+          $env:AGFO_SELFTEST = $out; $env:AGFO_STORE = '1'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'lad-store'
+          $p = Start-Process -FilePath 'dist-rt\AGFO System Care\AGFO System Care.exe' -PassThru
+          if (-not $p.WaitForExit(200000)) { $p.Kill(); throw 'zaman asimi' }
+          $t = Get-Content $out -Raw; Write-Host $t
+          if ($t -notmatch '^OK \S+ pages=31 ui=modern frozen=True .* store=True') { throw 'Store kipi oz-denetimi basarisiz' }
+          Remove-Item Env:AGFO_STORE
+          $v = (Select-String -Path system-care/care_core.py -Pattern "^VERSION = '([0-9.]+)'").Matches[0].Groups[1].Value
+          pwsh -File system-care/packaging/store/build_msix.ps1 -Source 'dist-rt\AGFO System Care' -Version $v -Out "AGFO-System-Care-Store-test.msix"
+          if (-not (Test-Path 'AGFO-System-Care-Store-test.msix')) { throw 'MSIX uretilmedi' }

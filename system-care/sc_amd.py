@@ -23,7 +23,6 @@ class AmdPage:
         self.btn(r0, 'Tanıla', self.amd_scan, 'go')
         self.btn(r0, 'Doğrula', self.amd_verify, 'normal')
         self.btn(r0, 'Düzeltildi olarak işaretle', self.amd_mark_fixed, 'ghost', action=False)
-        self.btn(r0, 'AI ile yorumla', self.amd_ask_ai, 'ghost', action=False)
         r1 = tk.Frame(f, bg=PANEL); r1.pack(fill='x', padx=16, pady=(8, 0))
         tk.Label(r1, text='1 ·', fg=FG, bg=PANEL, font=('Segoe UI', 9, 'bold')).pack(side='left', padx=(0, 6))
         self.btn(r1, 'Sürücüyü yedekle', self.amd_backup, 'normal')
@@ -180,19 +179,6 @@ class AmdPage:
         self.start([Job('Eski AMD paketlerini yedekle', cmd=ps_cmd('driverstore-export', ItemsB64=items, BackupPath=str(dest)), cancel_ok=False,
                         on_done=exported)])
 
-    def amd_ask_ai(self):
-        if not self.amd_rec:
-            messagebox.showinfo('AMD', 'Önce "Tanıla"ya basın.'); return
-        lines = ['%s: %s — %s' % (s, ti, d) for s, ti, d in amd.analyze(self.amd_rec)]
-        r = self.amd_rec
-        lines += ['Kart: %s sürücü %s %s' % (g.get('name'), g.get('driver'), g.get('date')) for g in r.get('gpus') or []]
-        lines += ['Olay: %s %s %s' % (e.get('time'), e.get('source'), e.get('msg')) for e in r.get('samples') or []]
-        lines.append('Üretici/model: %s %s, Windows build %s' % (r.get('maker'), r.get('model'), r.get('build')))
-        self._goto_ai()
-        self.ai_ask('AMD ekran sürücüsü sorunu yaşıyorum. Tanı sonuçlarına bakarak olası nedeni ve hangi onarım adımını (yedekle / kaldır / '
-                    'hangi kaynaktan yeniden kur / MPO) önerdiğini sırayla söyle.', (), ('AMD sürücü tanısı', '\n'.join(lines)))
-
-    # ------------------------------------------------------------------ onarım
     def _amd_need(self):
         if not self.amd_rec:
             messagebox.showinfo('AMD', 'Önce "Tanıla"ya basın.')

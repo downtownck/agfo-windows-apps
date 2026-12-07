@@ -234,8 +234,7 @@ def startup_finding(startups):
         return None
     en = [r for r in startups if r.get('enabled')]
     return {'id': 'startup', 'title': 'Başlangıç uygulamaları', 'current': '%d etkin / %d' % (len(en), len(startups)),
-            'advice': 'Açılışta internete bağlanan gereksiz uygulamaları kapatın (Microsoft ve tanımadıklarınıza dokunmayın). AI asistan '
-                      '"Açılışı hızlandır" hangilerinin güvenle kapatılabileceğini söyler.',
+            'advice': 'Açılışta internete bağlanan gereksiz uygulamaları kapatın (Microsoft ve tanımadıklarınıza dokunmayın).',
             'risk': 'bilgi' if len(en) > 8 else 'tamam', 'action': {'kind': 'page', 'page': 'Başlangıç'}, 'checked': False}
 
 

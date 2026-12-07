@@ -6,6 +6,8 @@ from sc_base import *  # noqa: F401,F403
 class CommonMixin:
     # ------------------------------------------------------------------ GUNCELLEME (paket yukleme)
     def open_updater(self):
+        if core.STORE:
+            messagebox.showinfo('Güncelleme', 'Bu sürüm Microsoft Store\'dan kuruldu; güncellemeleri Microsoft Store yapar.'); return
         if getattr(self, 'upd_win', None) and self.upd_win.winfo_exists():
             self.upd_win.lift(); return
         win = self.upd_win = tk.Toplevel(self); win.title('AGFO System Care — Güncelleme'); win.configure(bg=PANEL); win.transient(self)
@@ -161,6 +163,8 @@ class CommonMixin:
     # ------------------------------------------------------------------ GITHUB GUNCELLEME (tek tik)
     def gh_check(self, force=True):
         """Arka planda GitHub surumlerini denetler (is kuyrugunu mesgul etmez)."""
+        if core.STORE:
+            return
         def work():
             res = ghu.check_for_update(core.GH_PREFIX, VERSION, core.GH_STATE, core.GH_ASSET, force=force,
                                        user_agent='AGFO-System-Care/' + VERSION)
@@ -207,7 +211,7 @@ class CommonMixin:
     def gh_update(self):
         """Tek tik: indir -> SHA-256 -> paket denetimi -> on kontrol -> yedekle/uygula -> yeniden baslat."""
         res = self.gh_result
-        if not res or self.busy:
+        if core.STORE or not res or self.busy:
             if self.busy:
                 messagebox.showinfo('Meşgul', 'Bir işlem sürüyor; bitince tekrar deneyin.')
             return

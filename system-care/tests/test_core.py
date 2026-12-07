@@ -1149,9 +1149,9 @@ up this-line-is-inside-a-block
 def tailscale_exit_nodes():
     st = {'BackendState': 'Running', 'Self': {'HostName': 'DESKTOP-L3', 'DNSName': 'desktop-l3.tail1234.ts.net.', 'TailscaleIPs': ['100.64.0.1', 'fd7a::1']},
           'Peer': {
-              'k1': {'ID': 'n1', 'HostName': 'ugreen-turkiye', 'DNSName': 'ugreen-turkiye.tail1234.ts.net.', 'OS': 'linux', 'TailscaleIPs': ['100.64.0.2', 'fd7a::2'],
+              'k1': {'ID': 'n1', 'HostName': 'nas-cikis', 'DNSName': 'nas-cikis.tail1234.ts.net.', 'OS': 'linux', 'TailscaleIPs': ['100.64.0.2', 'fd7a::2'],
                      'Online': True, 'ExitNode': False, 'ExitNodeOption': True},
-              'k2': {'ID': 'n2', 'HostName': 'hetzner-cikis', 'DNSName': 'hetzner-cikis.tail1234.ts.net.', 'OS': 'linux', 'TailscaleIPs': ['100.64.0.3'],
+              'k2': {'ID': 'n2', 'HostName': 'sunucu-cikis', 'DNSName': 'sunucu-cikis.tail1234.ts.net.', 'OS': 'linux', 'TailscaleIPs': ['100.64.0.3'],
                      'Online': True, 'ExitNode': True, 'ExitNodeOption': True},
               'k3': {'ID': 'n3', 'HostName': 'telefon', 'OS': 'android', 'TailscaleIPs': ['100.64.0.4'], 'Online': True, 'ExitNodeOption': False},
               'k4': {'ID': 'n4', 'HostName': 'es-mad-wg-001.mullvad.ts.net', 'DNSName': 'es-mad-wg-001.mullvad.ts.net.', 'OS': 'linux',
@@ -1159,8 +1159,8 @@ def tailscale_exit_nodes():
               'k5': {'ID': 'n5', 'HostName': 'eski-pc', 'DNSName': 'eski-pc.tail1234.ts.net.', 'TailscaleIPs': ['100.64.0.5'], 'Online': False, 'ExitNodeOption': True}}}
     r = c_vpn.parse_ts_status(json.dumps(st))
     assert r['state'] == 'Running' and r['self'] == 'desktop-l3' and r['self_ip'] == '100.64.0.1' and not r['advertising']
-    assert [n['name'] for n in r['nodes']] == ['hetzner-cikis', 'ugreen-turkiye', 'es-mad-wg-001', 'eski-pc'], [n['name'] for n in r['nodes']]
-    assert r['current']['name'] == 'hetzner-cikis' and r['nodes'][1]['ip'] == '100.64.0.2'
+    assert [n['name'] for n in r['nodes']] == ['nas-cikis', 'sunucu-cikis', 'es-mad-wg-001', 'eski-pc'], [n['name'] for n in r['nodes']]
+    assert r['current']['name'] == 'sunucu-cikis' and r['nodes'][0]['ip'] == '100.64.0.2'
     es = r['nodes'][2]
     assert es['mullvad'] and es['cc'] == 'ES' and es['country'] == 'İspanya' and es['city'] == 'Madrid'
     assert [o['name'] for o in r['others']] == ['telefon']
@@ -1171,25 +1171,43 @@ def tailscale_exit_nodes():
         assert cmd.startswith('echo ') and cmd.endswith(' | base64 -d | gunzip | sudo bash') and len(cmd) < 4000, cmd[-60:]
         return _gz.decompress(_b.b64decode(cmd.split()[1])).decode('utf-8')
     hz = _unpack(c_vpn.LINUX_EXIT_NODE_SCRIPT)
-    assert hz == c_vpn.linux_exit_node_body('hetzner-cikis')
+    assert hz == c_vpn.linux_exit_node_body(c_vpn.DEFAULT_EXIT_HOST)
     assert 'tailscale set --advertise-exit-node' in hz and '--accept-dns=false' in hz
     assert c_vpn.parse_ts_status({})['nodes'] == [] and c_vpn.parse_ts_status({'Self': {'PrimaryRoutes': ['0.0.0.0/0', '::/0']}})['advertising']
     assert c_vpn.ts_use_cmd('ts', '100.64.0.2') == ['ts', 'set', '--exit-node=100.64.0.2', '--exit-node-allow-lan-access=true']
     assert c_vpn.ts_clear_cmd('ts') == ['ts', 'set', '--exit-node='] and c_vpn.ts_advertise_cmd('ts', True)[-1] == '--advertise-exit-node=true'
-    assert 'advertise-exit-node' in c_vpn.UGREEN_COMPOSE and 'hostname: ugreen-turkiye' in c_vpn.UGREEN_COMPOSE and '/dev/net/tun' in c_vpn.UGREEN_COMPOSE
-    assert 'network_mode: host' in c_vpn.UGREEN_COMPOSE and 'restart: unless-stopped' in c_vpn.UGREEN_COMPOSE
-    assert '--advertise-exit-node' in hz and 'H=hetzner-cikis' in hz and 'ip_forward = 1' in hz
-    # 4.3.2/4.3.3: netcup (CyberPanel) icin ayni kurulum; firewalld: maskeleme + tailscale0 guvenilir bolge; CSF/ufw iletimi;
+    nas = c_vpn.nas_compose('nas-cikis')
+    assert 'advertise-exit-node' in nas and 'hostname: nas-cikis' in nas and '--hostname=nas-cikis' in nas and '/dev/net/tun' in nas
+    assert 'network_mode: host' in nas and 'restart: unless-stopped' in nas
+    assert '--advertise-exit-node' in hz and 'H=%s' % c_vpn.DEFAULT_EXIT_HOST in hz and 'ip_forward = 1' in hz
+    # 4.3.2/4.3.3: CyberPanel sunucu icin ayni kurulum; firewalld: maskeleme + tailscale0 guvenilir bolge; CSF/ufw iletimi;
     # guvenlik duvari yeniden yuklenince tailscaled yeniden baslatilir; sonda tani
-    nc = _unpack(c_vpn.NETCUP_EXIT_NODE_SCRIPT)
-    assert 'H=netcup-cikis' in nc and 'hetzner' not in nc and '--accept-dns=false' in nc and 'tailscale set --advertise-exit-node' in nc
+    nc = _unpack(c_vpn.linux_exit_node_script('panel-cikis'))
+    assert 'H=panel-cikis' in nc and c_vpn.DEFAULT_EXIT_HOST not in nc and '--accept-dns=false' in nc and 'tailscale set --advertise-exit-node' in nc
     assert nc.index('firewall-cmd --state') < nc.index('--add-masquerade') < nc.index('--zone=trusted --change-interface=tailscale0')
     assert nc.index('FW=1') < nc.index('systemctl restart tailscaled') < nc.index('tailscale set --advertise-exit-node')
     assert 'AGFO-TAILSCALE' in nc and 'csf -r' in nc and 'ufw route allow in on tailscale0' in nc and '== Tani' in nc and 'SORUN:' in nc
-    assert c_vpn.linux_exit_node_script('netcup-cikis') == c_vpn.NETCUP_EXIT_NODE_SCRIPT and set(c_vpn.EXIT_NODE_SERVERS) == {'hetzner', 'netcup'}
+    # 4.8: kullanici tanimli cikis sunuculari + profil dosyasi (uygulamada kimseye ozel sunucu yok)
+    srv = c_vpn.normalize_exit_servers([{'name': 'Sunucum', 'host': 'Sunucu-Cikis', 'kind': 'linux', 'label': 'Yurt dışı — kiralık sunucu'},
+                                        {'name': 'Ev NAS', 'host': 'nas-cikis', 'kind': 'nas'}, {'host': 'kötü ad'}, {'host': 'nas-cikis'},
+                                        {'host': 'x', 'kind': 'windows'}, 'cop'])
+    assert [x['host'] for x in srv] == ['sunucu-cikis', 'nas-cikis'] and srv[1]['name'] == 'Ev NAS', srv
+    prof = c_vpn.export_exit_profile(srv)
+    assert json.loads(prof)['format'] == c_vpn.EXIT_PROFILE_FORMAT and c_vpn.parse_exit_profile(prof) == srv
+    assert c_vpn.parse_exit_profile(json.dumps(srv)) == srv
+    for badp in ('{bozuk', '{"format": "baska"}', json.dumps({'format': c_vpn.EXIT_PROFILE_FORMAT, 'servers': [{'host': 'a b'}]})):
+        try:
+            c_vpn.parse_exit_profile(badp); raise AssertionError(badp)
+        except ValueError:
+            pass
+    mg = c_vpn.merge_exit_servers(srv, [{'name': 'Yeni', 'host': 'nas-cikis', 'kind': 'nas'}, {'host': 'ofis-cikis'}])
+    assert [x['host'] for x in mg] == ['sunucu-cikis', 'nas-cikis', 'ofis-cikis'] and mg[1]['name'] == 'Yeni'
+    assert c_vpn.node_location(r['nodes'][1], srv) == 'Yurt dışı — kiralık sunucu'
+    assert c_vpn.node_location(r['nodes'][0], srv) == 'Ev NAS — NAS (Docker)' and c_vpn.node_location(es, srv) == 'Madrid, İspanya'
+    assert c_vpn.node_location(r['nodes'][3], []) == 'kendi cihazınız' and c_vpn.node_location(r['nodes'][0], []) == 'kendi sunucunuz / NAS'
     dg = _unpack(c_vpn.EXIT_NODE_DIAG_CMD)
     assert '== Tani' in dg and 'restart' not in dg and '--add-masquerade' not in dg and 'tailscale set' not in dg and 'tailscale up' not in dg
-    for bad in ('a b', 'x;rm -rf /', '', 'Netcup'):
+    for bad in ('a b', 'x;rm -rf /', '', 'Sunucu'):
         try:
             c_vpn.linux_exit_node_script(bad); raise AssertionError(bad)
         except ValueError:
@@ -1397,154 +1415,6 @@ def procs_services_startup_helpers():
     assert 'StartupApproved\\Run' in ps and "$b[0]=3" in ps and "$b[0]=2" in ps and "Set-Service -Name $name -StartupType Disabled" in ps
     for crit in ('rpcss', 'winmgmt', 'mpssvc'):
         assert crit in ps.split("'svc-action' {")[1].split("'startup-list' {")[0]
-
-
-@test
-def ai_manager_client():
-    """4.3: AI Manager istemcisi — ayni uc/anahtar AI Editor ile; profil, gizlilik maskesi, sifreli saklama, AI Editor'den alma."""
-    import care_ai as ai
-    sent = []
-
-    def req(url, method='GET', headers=None, payload=None, timeout=0):
-        sent.append({'url': url, 'method': method, 'headers': headers or {}, 'payload': payload})
-        if '/wp-json/' in url:
-            return 404, b'<html>not found</html>', {}
-        if url.endswith('%2Feditor%2Fping') or 'editor/ping' in url:
-            return 200, json.dumps({'plugin_version': '17.16.0', 'profiles': ['editor', 'system_care']}).encode(), {}
-        if 'editor/info' in url:
-            return 200, json.dumps({'plugin_version': '17.16.0', 'user': 'Ali', 'text_ready': True, 'text_provider': 'OpenAI', 'text_model': 'gpt-5.5'}).encode(), {}
-        return 200, json.dumps({'text': '## Sonuç\n**Güvenli**: kapatın.', 'provider': 'OpenAI', 'model': 'gpt-5.5'}).encode(), {}
-    tok = 'agfoed.5.abcd1234.' + 'B' * 40
-    cl = ai.ManagerClient('agfo.example/wp-admin/', tok, request=req, sleep=lambda s: None)
-    assert cl.base == 'https://agfo.example' and cl.auth_headers() == {'X-AGFO-Editor-Token': tok}
-    t = cl.test()
-    assert t['ok'] and t['profile'] and t['model'] == 'OpenAI / gpt-5.5' and t['version'] == '17.16.0', t
-    assert '/wp-json/agfo-ai/v1/editor/ping' in sent[0]['url'] and '?rest_route=/agfo-ai/v1/editor/ping' in sent[1]['url']      # kalici baglanti yoksa ?rest_route=
-    sent.clear()
-    r = cl.chat([{'role': 'user', 'content': 'soru'}], 'veri')
-    p = sent[-1]['payload']
-    assert p['profile'] == 'system_care' and p['document'] == 'veri' and p['messages'] == [{'role': 'user', 'content': 'soru'}] and p['instruction']
-    assert len(sent) == 1 and sent[0]['method'] == 'POST' and sent[0]['headers']['X-AGFO-Editor-Token'] == tok      # rota bicimi hatirlanir
-    assert r['text'] == 'Sonuç\nGüvenli: kapatın.' and r['model'] == 'gpt-5.5', r
-    # hata mesajlari
-    for status, body, frag in ((401, {'code': 'agfo_editor_token_invalid'}, 'yeni anahtar'), (403, {'code': 'agfo_editor_forbidden', 'message': 'yok'}, 'yetkisi yok'),
-                               (500, {'code': 'x', 'message': 'patladı'}, 'patladı')):
-        c2 = ai.ManagerClient('https://agfo.example', tok, request=lambda *a, s=status, b=body, **k: (s, json.dumps(b).encode(), {}), sleep=lambda s: None)
-        try:
-            c2.chat([{'role': 'user', 'content': 'x'}]); raise AssertionError('hata bekleniyordu')
-        except ai.AIError as e:
-            assert frag in str(e), (status, e)
-    tries = []
-    c3 = ai.ManagerClient('https://agfo.example', tok, sleep=tries.append,
-                          request=lambda *a, **k: (429, b'{"code":"rate"}', {'Retry-After': '3'}) if len(tries) < 2 else (200, b'{"text":"tamam"}', {}))
-    assert c3.chat([{'role': 'user', 'content': 'x'}])['text'] == 'tamam' and tries == [3.0, 3.0]
-
-    # 4.4.2: zaman asimi (502/504) tekrarlanmaz; toplam sure butcesi asilmaz; Durdur
-    calls504 = []
-    c5 = ai.ManagerClient('https://agfo.example', tok, sleep=lambda s: None,
-                          request=lambda *a, **k: calls504.append(1) or (504, b'<html>Gateway Timeout</html>', {}))
-    try:
-        c5.chat([{'role': 'user', 'content': 'x'}]); raise AssertionError('504 hata vermeli')
-    except ai.AIError as e:
-        assert 'zaman aşımı' in str(e) and len(calls504) == 1, (e, calls504)
-    clk = [0.0]
-    def slow(*a, **k):
-        clk[0] += 60
-        return 503, b'{"code":"busy"}', {}
-    c6 = ai.ManagerClient('https://agfo.example', tok, request=slow, sleep=lambda s: clk.__setitem__(0, clk[0] + s), clock=lambda: clk[0])
-    try:
-        c6.chat([{'role': 'user', 'content': 'x'}]); raise AssertionError('butce asimi hata vermeli')
-    except ai.AIError:
-        assert clk[0] <= ai.BUDGET + 60, clk
-    c7 = ai.ManagerClient('https://agfo.example', tok, request=lambda *a, **k: (200, b'{"text":"x"}', {}))
-    try:
-        c7.chat([{'role': 'user', 'content': 'x'}], should_stop=lambda: True); raise AssertionError('durdurulmali')
-    except ai.AIError as e:
-        assert 'Durduruldu' in str(e)
-    sent2 = []
-    ai.ManagerClient('https://agfo.example', tok, request=lambda u, m='GET', h=None, p=None, t=0: sent2.append((p, t)) or (200, b'{"text":"x"}', {})).chat([{'role': 'user', 'content': 'x'}])
-    assert sent2[0][0]['max_output_tokens'] == 2400 and sent2[0][1] <= ai.TIMEOUT and ai.MAX_DOCUMENT <= 30000
-    try:
-        ai.ManagerClient('http://agfo.example', tok); raise AssertionError('http reddedilmeli')
-    except ai.AIError:
-        pass
-    try:
-        ai.ManagerClient('https://agfo.example').chat([{'role': 'user', 'content': 'x'}]); raise AssertionError('anahtarsiz reddedilmeli')
-    except ai.AIError as e:
-        assert 'ayarlanmamış' in str(e)
-    # gizlilik maskesi
-    raw = ('C:\\Users\\ayse\\AppData\\x.exe  OFIS-PC  ornek@example.com  AA:BB:CC:DD:EE:FF  Seri no: PF3ABC12  8.8.8.8  192.168.1.50  '
-           '100.101.2.3  agfoed.5.abcd1234.' + 'C' * 40 + ' sk-abcdef123456789')
-    m = ai.mask_private(raw, user='ayse', computer='OFIS-PC')
-    for leak in ('ayse', 'OFIS-PC', 'ornek@', 'AA:BB', 'PF3ABC12', '8.8.8.8', 'CCCCCCCC', '123456789'):
-        assert leak not in m, (leak, m)
-    assert '192.168.1.50' in m and '100.101.2.3' in m and '<kullanıcı>' in m and '<bilgisayar>' in m and '<genel IP>' in m, m
-    doc = ai.build_document([('A', 'x' * 70000), ('B', '')], mask=False)
-    assert len(doc) <= ai.MAX_DOCUMENT and '=== B' not in doc
-    # baglam metinleri
-    assert 'chrome' in ai.procs_context([{'name': 'chrome', 'cpu': 3, 'mem': 1048576 * 50}]) and ai.procs_context([]) == ''
-    svc = ai.services_context([{'name': 'Spooler', 'state': 'Running', 'start': 'Auto', 'path': 'C:\\Windows\\System32\\spoolsv.exe'},
-                               {'name': 'Ornek', 'state': 'Stopped', 'start': 'Auto', 'path': 'C:\\Program Files\\O\\o.exe'}])
-    assert 'Ornek' in svc and 'Spooler |' not in svc and 'toplam 2' in svc, svc
-    assert 'devre dışı' in ai.startup_context([{'name': 'X', 'enabled': False, 'scope': 'hkcu-run', 'command': 'x.exe'}])
-    assert ai.log_context('a' * 20000).startswith('İŞLEM GÜNLÜĞÜ') and len(ai.log_context('a' * 20000)) < 12100
-    # sifreli saklama + AI Editor'den alma
-    st = ai.store_config({}, 'https://agfo.example', tok)
-    assert tok not in json.dumps(st) and ai.load_config(st)['token'] == tok and ai.load_config({})['url'] == ''
-    with tempfile.TemporaryDirectory() as d:
-        pth = pathlib.Path(d) / 'settings.json'
-        pth.write_text(json.dumps({'manager_url': 'https://agfocert.com', 'manager_token': ai.protect(tok, ai.EDITOR_ENTROPY)}), encoding='utf-8')
-        assert ai.import_ai_editor(pth) == {'url': 'https://agfocert.com', 'token': tok, 'user': '', 'password': ''}
-        pth.write_text(json.dumps({'manager_url': 'https://agfocert.com'}), encoding='utf-8')
-        assert ai.import_ai_editor(pth) == {} and ai.import_ai_editor(pathlib.Path(d) / 'yok.json') == {}
-    assert ai.TOKEN_RX.match(tok) and not ai.TOKEN_RX.match('agfoed.x')
-    # DPAPI entropisi AI Editor ile ayni olmali (ayni kullanici anahtari cozebilsin)
-    ed = (ROOT.parent / 'ai-editor' / 'src' / 'agfo_secrets.py')
-    if ed.is_file():
-        assert "ENTROPY = b'AGFO-AI-Editor/1'" in ed.read_text(encoding='utf-8')
-    src = app_source()
-    assert "('AI asistan', self._tab_ai)" in src and 'AiPage' in src and "ai_ask_about('servisler'" in src
-
-
-@test
-def ai_actions():
-    """4.3.1: AI onerileri — AGFO_ACTIONS satiri ayrilir, beyaz liste, gercek kayitlarla dogrulama, kritik koruma."""
-    import care_ai as ai
-    txt = ('Öneriler:\n- Steam kapatılabilir.\n\nAGFO_ACTIONS: [{"type":"startup_disable","name":"Steam","risk":"Güvenli","why":"oyun"},'
-           '{"type":"format_disk","name":"C:","risk":"riskli"},{"type":"startup_disable","name":"steam"},{"type":"service_stop","name":"RpcSs"},'
-           '{"type":"service_disabled","name":"Ornek Updater","risk":"dikkat"},{"type":"process_end","name":"chrome.exe"},'
-           '{"type":"process_end","name":"lsass"},{"type":"open_page","name":"nvidia"},{"type":"open_settings","name":"ms-settings:display-advanced"},'
-           '{"type":"open_settings","name":"cmd.exe /c del"},{"type":"startup_enable","name":"Eski"}]')
-    body, acts = ai.parse_actions(txt)
-    assert body == 'Öneriler:\n- Steam kapatılabilir.' and 'AGFO_ACTIONS' not in body
-    assert [a['type'] for a in acts].count('startup_disable') == 1 and not any(a['type'] == 'format_disk' for a in acts) and acts[0]['risk'] == 'güvenli'
-    assert ai.parse_actions('x\n```json\nAGFO_ACTIONS: []\n```')[1] == [] and ai.parse_actions('metin\nAGFO_ACTIONS: [{"type":')[0] == 'metin'
-    assert ai.parse_actions('düz metin') == ('düz metin', [])
-    st = [{'name': 'Steam', 'scope': 'hkcu-run', 'enabled': True}, {'name': 'Eski.lnk', 'scope': 'common-folder', 'enabled': False}]
-    sv = [{'name': 'RpcSs', 'display': 'RPC', 'state': 'Running', 'start': 'Auto'},
-          {'name': 'OrnekUpd', 'display': 'Ornek Updater', 'state': 'Stopped', 'start': 'Auto'}]
-    pc = [{'pid': 10, 'name': 'chrome', 'session': 1, 'path': 'C:\\c.exe'}, {'pid': 11, 'name': 'chrome', 'session': 1, 'path': 'C:\\c.exe'},
-          {'pid': 700, 'name': 'lsass', 'session': 0}]
-    v = {(a['type'], a['name']): a for a in ai.validate_actions(acts, st, sv, pc, ['NVIDIA', 'Temizlik'])}
-    assert v[('startup_disable', 'Steam')]['ok'] and v[('startup_disable', 'Steam')]['targets'] == [st[0]]
-    assert not v[('service_stop', 'RpcSs')]['ok'] and 'gerekli' in v[('service_stop', 'RpcSs')]['note']
-    sd = v[('service_disabled', 'Ornek Updater')]
-    assert sd['ok'] and sd['targets'][0]['name'] == 'OrnekUpd'
-    assert v[('process_end', 'chrome.exe')]['ok'] and len(v[('process_end', 'chrome.exe')]['targets']) == 2
-    assert not v[('process_end', 'lsass')]['ok']
-    assert v[('open_page', 'nvidia')]['targets'] == ['NVIDIA'] and v[('open_settings', 'ms-settings:display-advanced')]['ok']
-    assert not v[('open_settings', 'cmd.exe /c del')]['ok']
-    en = v[('startup_enable', 'Eski')]
-    assert en['ok'] and en['targets'] == [st[1]] and 'UAC' in en['note']
-    assert ai.needed_lists(acts) == ['procs', 'services', 'startup']
-    sent = []
-    cl = ai.ManagerClient('https://agfo.example', 'agfoed.5.abcd1234.' + 'B' * 40, sleep=lambda s: None,
-                          request=lambda u, m='GET', h=None, p=None, t=0: sent.append(p) or (200, json.dumps({'text': txt}).encode(), {}))
-    r = cl.chat([{'role': 'user', 'content': 'x'}])
-    assert 'AGFO_ACTIONS' in sent[0]['instruction'] and len(sent[0]['instruction']) < 4000 and '<' not in sent[0]['instruction']
-    assert len(r['actions']) == len(acts) and 'AGFO_ACTIONS' not in r['text']
-    cl.chat([{'role': 'user', 'content': 'x'}], actions=False)
-    assert 'AGFO_ACTIONS' not in sent[1]['instruction']
 
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -1755,21 +1625,30 @@ def vive_tool():
 
 @test
 def vive_names_areas_notes():
-    import care_vive as vv, tempfile as _tf, pathlib as _pl
+    import care_vive as vv
     assert vv.humanize('StartMenuRecommendedSectionToggle') == 'Start Menu Recommended Section Toggle'
     assert vv.humanize('Feature_Servicing_Win11') == 'Feature Servicing Win 11'
     assert vv.area('TaskbarEndTask') == 'Görev çubuğu' and vv.area('StartMenuX') == 'Başlat menüsü'
     assert vv.area('RestartManager') == '' and vv.area('StartupBoost') == '' and vv.area('AiAction') == 'Copilot / AI'
-    q = vv.ai_question([('39145991', 'FileExplorerTabs')] * 50)
-    assert q.count('39145991 |') == vv.AI_LIMIT and 'uydurma' in q
-    got = vv.parse_ai_notes('39145991 | Sekmeler | önerim: güvenli\n- **42592269** : Görevi sonlandır\n11111111 | istenmedi\nmetin', ['39145991', '42592269'])
-    assert got == {'39145991': 'Sekmeler · önerim: güvenli', '42592269': 'Görevi sonlandır'}, got
-    d = _pl.Path(_tf.mkdtemp())
-    assert vv.load_notes(d) == {}
-    vv.save_notes(d, {'39145991': 'x', 'kötü': 'y'})
-    assert vv.load_notes(d) == {'39145991': 'x'}
-    (d / vv.NOTES_FILE).write_text('{bozuk', encoding='utf-8')
-    assert vv.load_notes(d) == {}
+
+
+@test
+def store_mode_and_generic():
+    """4.8: Store kipi (AGFO_STORE / paket kimligi) guncelleyiciyi kapatir; uygulamada kisiye ozel sunucu, AI Manager ya da ornek alan adi yok."""
+    assert c.store_package({'AGFO_STORE': '1'}) is True and c.store_package({'AGFO_STORE': '0'}) is False
+    if os.name != 'nt':
+        assert c.store_package({}) is False
+    src = app_source()
+    assert "if not core.STORE:" in src and "and not core.STORE" in src and "store=%s" in src
+    root = pathlib.Path(c.__file__).resolve().parent
+    assert not (root / 'care_ai.py').exists() and not (root / 'sc_ai.py').exists() and 'AiPage' not in src
+    code = '\n'.join(p.read_text(encoding='utf-8', errors='replace') for p in list(root.glob('*.py')) + [root / 'app.pyw', root / 'care_tasks.ps1'])
+    for word in ('hetzner', 'netcup', 'ugreen-turkiye', 'agfocert', 'AI Manager', 'Root Terminal'):
+        assert word.lower() not in code.lower(), word
+    man = (root / 'packaging' / 'store' / 'AppxManifest.xml.in').read_text(encoding='utf-8')
+    assert 'Windows.FullTrustApplication' in man and 'runFullTrust' in man and '{{IDENTITY_NAME}}' in man and 'AGFO System Care.exe' in man
+    ps = (root / 'packaging' / 'store' / 'build_msix.ps1').read_text(encoding='utf-8')
+    assert 'makeappx' in ps and '"$Version.0"' in ps
 
 
 @test

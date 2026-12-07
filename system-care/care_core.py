@@ -20,6 +20,24 @@ CREATIONFLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 LOCALAPPDATA = os.environ.get('LOCALAPPDATA', str(pathlib.Path.home()))
 APP_DATA_DIR = pathlib.Path(LOCALAPPDATA) / 'AGFO' / 'SystemCare'
+
+
+def store_package(env=None):
+    """4.8: Microsoft Store (MSIX) paketinden mi calisiyor? AGFO_STORE=1/0 zorlar (test). Paketli uygulamada kurulum klasoru salt
+    okunurdur ve guncellemeyi Store yapar: uygulama ici GitHub guncelleyicisi kapanir."""
+    v = (env if env is not None else os.environ).get('AGFO_STORE', '')
+    if v in ('0', '1'):
+        return v == '1'
+    if os.name != 'nt':
+        return False
+    try:
+        n = ctypes.c_uint32(0)
+        return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(n), None) == 122   # ERROR_INSUFFICIENT_BUFFER: paket kimligi var
+    except Exception:                                                   # noqa: BLE001
+        return False
+
+
+STORE = store_package()
 LOG_DIR = pathlib.Path(LOCALAPPDATA) / 'AGFO' / 'DriverCare' / 'logs'   # 2.x ile ayni (sozlesme)
 SETTINGS_FILE = APP_DATA_DIR / 'settings.json'
 # SDIO betik dili yollarda tirnak destegini belgelemiyor; bosluksuz bir kok kullanilir (C:\ProgramData).

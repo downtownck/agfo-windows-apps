@@ -26,7 +26,6 @@ from sc_pad import PadPage  # noqa: E402
 from sc_hardware import HardwarePage  # noqa: E402
 from sc_vendor import VendorPage  # noqa: E402
 from sc_procs import ProcsPage  # noqa: E402
-from sc_ai import AiPage  # noqa: E402
 from sc_netopt import NetOptPage  # noqa: E402
 from sc_amd import AmdPage  # noqa: E402
 from sc_dstore import DriverStorePage  # noqa: E402
@@ -34,7 +33,7 @@ from sc_vive import VivePage  # noqa: E402
 from sc_common import CommonMixin  # noqa: E402
 
 
-class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, TweaksPage, PhantomPage, DriversPage, AppsPage, InstallPage, VpnPage, MaintPage, PadPage, HardwarePage, VendorPage, ProcsPage, AiPage, NetOptPage, AmdPage, DriverStorePage, VivePage, CommonMixin, tk.Tk):
+class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, TweaksPage, PhantomPage, DriversPage, AppsPage, InstallPage, VpnPage, MaintPage, PadPage, HardwarePage, VendorPage, ProcsPage, NetOptPage, AmdPage, DriverStorePage, VivePage, CommonMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.admin = core.is_admin()
@@ -71,7 +70,7 @@ class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, Tweaks
         self.after(POLL_MS, self.poll)
         self.after(150, self.refresh_engines)
         self.after(300, self._pad_tick)
-        if self.settings.get('auto_update_check', True):
+        if self.settings.get('auto_update_check', True) and not core.STORE:
             self.after(2500, lambda: self.gh_check(force=False))
 
     # ------------------------------------------------------------------ iskelet
@@ -155,7 +154,7 @@ class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, Tweaks
 
     def _build(self):
         top = tk.Frame(self, bg=BG); top.pack(fill='x', padx=22, pady=(16, 6))
-        tk.Label(top, text='AGFO  /  SUPERTOOLS', fg=ACCENT, bg=BG, font=('Segoe UI', 10, 'bold')).pack(anchor='w')
+        tk.Label(top, text='AGFO', fg=ACCENT, bg=BG, font=('Segoe UI', 10, 'bold')).pack(anchor='w')
         tk.Label(top, text='System Care ' + '.'.join(VERSION.split('.')[:2]), fg=FG, bg=BG, font=('Segoe UI', 22, 'bold')).pack(anchor='w')
         tk.Label(top, text='Temizlik · programlar · sürücüler · ince ayarlar · dosya düzeni · VPN ve ağ araçları — BleachBit, BCU, SDIO, WinGet, Tailscale ve Windows araçları tek arayüzde',
                  fg=MUTED, bg=BG, font=('Segoe UI', 10)).pack(anchor='w', pady=(2, 0))
@@ -164,7 +163,8 @@ class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, Tweaks
         tk.Label(st, textvariable=self.status, fg=FG, bg=PANEL, font=('Segoe UI', 10)).pack(side='left')
         self.cancel_btn = self.mkbtn(st, 'Durdur', self.cancel, 'stop', small=True, state='disabled')
         self.cancel_btn.pack(side='right')
-        self.mkbtn(st, 'Güncelleme…', self.open_updater, 'go', small=True).pack(side='right', padx=(0, 8))
+        if not core.STORE:                                          # Store paketinde guncellemeyi Microsoft Store yapar
+            self.mkbtn(st, 'Güncelleme…', self.open_updater, 'go', small=True).pack(side='right', padx=(0, 8))
         if not self.admin:
             self.mkbtn(st, 'Yönetici olarak yeniden aç', self.elevate, 'ghost', small=True).pack(side='right', padx=(0, 8))
 
@@ -212,7 +212,6 @@ class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, Tweaks
         bar = tk.Frame(bottom, bg=BG); bar.pack(fill='x', pady=(8, 0))
         tk.Label(bar, text='İŞLEM GÜNLÜĞÜ', bg=BG, fg=ACCENT, font=('Segoe UI', 10, 'bold')).pack(side='left')
         self.mkbtn(bar, 'Günlük klasörünü aç', self.open_logs, 'ghost', small=True).pack(side='right')
-        self.mkbtn(bar, 'AI ile açıkla', self.ai_explain_log, 'ghost', small=True).pack(side='right', padx=(0, 8))
         self.mkbtn(bar, 'Temizle', self.clear_log, 'ghost', small=True).pack(side='right', padx=(0, 8))
         self.log = tk.Text(bottom, height=7, bg=LOG_BG, fg=LOG_FG, insertbackground=FG, relief='flat', font=('Consolas', 9),
                            padx=10, pady=8, wrap='word', undo=False)
@@ -224,7 +223,7 @@ class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, Tweaks
 
     # ------------------------------------------------------------------ gezinme ve gorunum
     def nav_pages(self):
-        return [('Genel', [('Genel bakış', self._tab_overview), ('AI asistan', self._tab_ai), ('Motorlar', self._tab_engines)]),
+        return [('Genel', [('Genel bakış', self._tab_overview), ('Motorlar', self._tab_engines)]),
                 ('Temizlik', [('Temizlik', self._tab_clean), ('Bloatware', self._tab_bloat), ('Dosya düzeni', self._tab_organizer)]),
                 ('Sistem', [('İnce ayarlar', self._tab_tweaks), ('Windows özellikleri', self._tab_vive), ('Çalışan uygulamalar', self._tab_procs), ('Servisler', self._tab_services),
                             ('Başlangıç', self._tab_startup), ('Bakım ve sağlık', self._tab_maint)]),
@@ -350,8 +349,8 @@ def _selftest(app, out):
             app.tabs.select(i)
             app.update()
         mods = ' '.join(m for m in ('ttkbootstrap', 'PIL', 'paramiko') if __import__('importlib.util').util.find_spec(m))
-        pathlib.Path(out).write_text('OK %s pages=%d ui=%s frozen=%s mods=%s\n' % (VERSION, len(app.tabs.pages), 'modern' if TB else 'classic',
-                                     bool(getattr(sys, 'frozen', False)), mods), encoding='utf-8')
+        pathlib.Path(out).write_text('OK %s pages=%d ui=%s frozen=%s mods=%s store=%s\n' % (VERSION, len(app.tabs.pages), 'modern' if TB else 'classic',
+                                     bool(getattr(sys, 'frozen', False)), mods, core.STORE), encoding='utf-8')
     except Exception as e:                                          # noqa: BLE001
         pathlib.Path(out).write_text('FAIL %r\n' % e, encoding='utf-8')
     app.no_restart = True

@@ -9,7 +9,7 @@ import care_vive as vive  # noqa: E402
 class VivePage:
     def _tab_vive(self, f):
         self.vv_exe, self.vv_dict, self.vv_configs, self.vv_loaded = None, [], [], False
-        self.vv_sel, self.vv_notes, self.vv_ai_busy = set(), vive.load_notes(core.APP_DATA_DIR), False
+        self.vv_sel = set()
         head = tk.Frame(f, bg=PANEL); head.pack(fill='x', padx=16, pady=(12, 2))
         tk.Label(head, text='Windows özellikleri (ViVeTool)', fg=FG, bg=PANEL, font=('Segoe UI', 12, 'bold')).pack(side='left')
         self.vv_state = tk.StringVar(value='')
@@ -35,8 +35,7 @@ class VivePage:
         self.mkbtn(r1, 'Aç', lambda: self.vv_set('enable'), 'go', small=True).pack(side='left', padx=4)
         self.mkbtn(r1, 'Kapat', lambda: self.vv_set('disable'), 'ghost', small=True).pack(side='left', padx=4)
         self.mkbtn(r1, 'Sıfırla (varsayılana dön)', lambda: self.vv_set('reset'), 'ghost', small=True).pack(side='left', padx=4)
-        self.mkbtn(r1, 'AI ile açıkla', self.vv_explain, 'ghost', small=True).pack(side='left', padx=(12, 4))
-        self.mkbtn(r1, 'Seçimi temizle', self.vv_clear_sel, 'ghost', small=True).pack(side='left', padx=4)
+        self.mkbtn(r1, 'Seçimi temizle', self.vv_clear_sel, 'ghost', small=True).pack(side='left', padx=(12, 4))
         self.vv_selinfo = tk.StringVar(value='')
         tk.Label(r1, textvariable=self.vv_selinfo, fg=ACCENT, bg=PANEL2, font=('Segoe UI', 9, 'bold')).pack(side='left', padx=8)
         self.vv_detail = tk.StringVar(value='')
@@ -50,7 +49,7 @@ class VivePage:
         e = ttk.Entry(sr, textvariable=self.vv_q, width=26); e.pack(side='left', padx=6, fill='x', expand=True)
         e.bind('<Return>', lambda _e: self.vv_search())
         self.mkbtn(sr, 'Ara', self.vv_search, 'ghost', small=True).pack(side='left')
-        self.vv_found = CheckTree(left, [('area', 'Alan', 120, 'w'), ('note', 'Açıklama', 260, 'w'), ('id', 'ID', 80, 'w')],
+        self.vv_found = CheckTree(left, [('area', 'Alan', 160, 'w'), ('id', 'ID', 90, 'w')],
                                   first=('Özellik (işaretle: çoklu seçim)', int(260 * self.scale)), height=10,
                                   on_change=lambda: self._vv_sync(self.vv_found))
         self.vv_found.pack(fill='both', expand=True, pady=(4, 0))
@@ -61,7 +60,7 @@ class VivePage:
         self.vv_mine = tk.BooleanVar(value=False)
         ttk.Checkbutton(rr, text='Yalnız elle değiştirilenler', variable=self.vv_mine, command=self._vv_render).pack(side='left', padx=8)
         self.vv_tree = CheckTree(right, [('name', 'Özellik', 200, 'w'), ('area', 'Alan', 110, 'w'), ('state', 'Durum', 70, 'w'),
-                                         ('prio', 'Öncelik', 70, 'w'), ('note', 'Açıklama', 240, 'w')],
+                                         ('prio', 'Öncelik', 90, 'w')],
                                  first=('ID', int(110 * self.scale)), height=10, on_change=lambda: self._vv_sync(self.vv_tree))
         self.vv_tree.pack(fill='both', expand=True, pady=(4, 0))
         for t in (self.vv_found, self.vv_tree):
@@ -114,7 +113,7 @@ class VivePage:
         for name, fid in res:
             if t.tree.exists('f' + fid):
                 continue
-            t.add('f' + fid, vive.humanize(name), values=(vive.area(name), self.vv_notes.get(fid, ''), fid), payload={'id': fid, 'name': name},
+            t.add('f' + fid, vive.humanize(name), values=(vive.area(name), fid), payload={'id': fid, 'name': name},
                   checked=fid in self.vv_sel)
 
     # ------------------------------------------------------------------ çoklu seçim
@@ -147,43 +146,6 @@ class VivePage:
                 ids.append(fid)
         return ids
 
-    # ------------------------------------------------------------------ açıklama (AI)
-    def vv_explain(self):
-        if self.vv_ai_busy:
-            return
-        names = {fid: n for n, fid in self.vv_dict}
-        for c in self.vv_configs:
-            names.setdefault(c['id'], c.get('name') or '')
-        ids = self._vv_selected_ids()
-        if not ids:       # seçim yoksa: görünen ve açıklaması olmayanlar
-            ids = [p['id'] for t in (self.vv_tree, self.vv_found) for iid in t.tree_order() for p in [t.payload.get(iid)] if p and p.get('id')]
-        ids = [i for i in dict.fromkeys(ids) if i not in self.vv_notes][:vive.AI_LIMIT]
-        if not ids:
-            messagebox.showinfo('Windows özellikleri', 'Seçili / görünen özelliklerin açıklaması zaten var.'); return
-        if not getattr(self, 'ai_cfg', {}).get('url'):
-            messagebox.showinfo('Windows özellikleri', 'Açıklama için önce AI asistan sayfasında AI Manager bağlantısını kurun.')
-            self._goto_ai(); return
-        import care_ai as ai
-        q = vive.ai_question([(i, names.get(i, '')) for i in ids])
-        client = self._ai_client()
-        self.vv_ai_busy = True
-        self.write('Windows özellikleri: %d özellik AI ile açıklanıyor…\n' % len(ids))
-
-        def done(ok, res):
-            self.vv_ai_busy = False
-            if not ok:
-                self.write('AI açıklama hatası: %s\n' % res); messagebox.showerror('Windows özellikleri', 'AI yanıt vermedi:\n%s' % res); return
-            got = vive.parse_ai_notes(res.get('text', ''), ids)
-            self.vv_notes.update(got)
-            try:
-                vive.save_notes(core.APP_DATA_DIR, self.vv_notes)
-            except OSError as e:
-                self.write('Açıklamalar kaydedilemedi: %s\n' % e)
-            self.write('Windows özellikleri: %d / %d özellik açıklandı (önbellekte saklandı).\n' % (len(got), len(ids)))
-            self._vv_apply_notes()
-        self._ai_bg(lambda: client.chat([{'role': 'user', 'content': q}], '', max_tokens=2400, actions=False), done)
-        _ = ai
-
     def _vv_show_detail(self, tree):
         sel = tree.tree.selection()
         p = tree.payload.get(sel[0]) if sel else None
@@ -193,14 +155,7 @@ class VivePage:
         parts = ['%s · %s' % (p['id'], vive.humanize(nm) or '(adı sözlükte yok)')]
         if vive.area(nm):
             parts.append(vive.area(nm))
-        parts.append(self.vv_notes.get(p['id']) or 'Açıklama yok: işaretleyip "AI ile açıkla"')
         self.vv_detail.set('  —  '.join(parts))
-
-    def _vv_apply_notes(self):
-        for t, col in ((self.vv_found, 'note'), (self.vv_tree, 'note')):
-            for iid, p in t.payload.items():
-                if p and p.get('id') in self.vv_notes:
-                    t.tree.set(iid, col, self.vv_notes[p['id']])
 
     def _vv_pick(self, tree):
         """Çift tık: satırın onay kutusunu değiştirir (çoklu seçime ekler / çıkarır)."""
@@ -246,11 +201,10 @@ class VivePage:
         if not rows:
             msg = ('Elle değiştirilmiş özellik yok · %d Windows yapılandırması var: süzgeci kaldırın' % len(self.vv_configs)) if self.vv_configs \
                 else 'Liste boş · ayrıntı işlem günlüğünde'
-            t.add('empty', '—', values=(msg, '', '', '', ''), checkable=False)
+            t.add('empty', '—', values=(msg, '', '', ''), checkable=False)
         for c in rows:
             nm = c.get('name') or names.get(c['id'], '')
-            t.add('c' + c['id'], c['id'], values=(vive.humanize(nm), vive.area(nm), vive.state_tr(c.get('state')), c.get('priority') or '',
-                                                  self.vv_notes.get(c['id'], '')),
+            t.add('c' + c['id'], c['id'], values=(vive.humanize(nm), vive.area(nm), vive.state_tr(c.get('state')), c.get('priority') or ''),
                   payload=dict(c, name=nm), tags=('st_ok',) if c.get('state', '').lower() == 'enabled' else (), checked=c['id'] in self.vv_sel)
         n_user = sum(1 for c in self.vv_configs if vive.is_user_override(c))
         self._vv_refresh_state()

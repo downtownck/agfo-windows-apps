@@ -92,7 +92,7 @@ pump(1.0)
 idle()
 check('mode', (m.TB is not None) == (MODE == 'modern'), m.TB_STATE)
 titles = [p['title'] for p in app.tabs.pages]
-check('nav.pages', titles == ['Genel bakış', 'AI asistan', 'Motorlar', 'Temizlik', 'Bloatware', 'Dosya düzeni', 'İnce ayarlar', 'Windows özellikleri', 'Çalışan uygulamalar', 'Servisler', 'Başlangıç', 'Bakım ve sağlık', 'Programlar',
+check('nav.pages', titles == ['Genel bakış', 'Motorlar', 'Temizlik', 'Bloatware', 'Dosya düzeni', 'İnce ayarlar', 'Windows özellikleri', 'Çalışan uygulamalar', 'Servisler', 'Başlangıç', 'Bakım ve sağlık', 'Programlar',
                               'Uygulama güncellemeleri', 'Uygulama kur', 'İnternet hızı', 'DNS yönetimi', 'VPN', 'Ağ tarayıcı', 'Ağ testleri', 'SSH sunucularım', 'SSH oturumları',
                               'Sistem özeti', 'Aygıt yöneticisi', 'Disk sağlığı', 'Sürücüler', 'Sürücü deposu', 'Üretici desteği', 'NVIDIA', 'AMD', 'Aygıt temizliği', 'Kol / Gamepad'], titles)
 check('nav.last_page', app.tabs.tab(app.tabs.current, 'text') == 'İnce ayarlar', app.tabs.current)
@@ -294,15 +294,15 @@ if os.name != 'nt':
     shot('vpn-gate')
     app.vpn_disconnect(); pump(0.3)
     check('gate.stopped', app.gate_proc is None and app.gate_active is None and 'vpngate_active' not in json.loads((setdir / 'settings.json').read_text(encoding='utf-8')))
-# Tailscale cikis noktalari: UGREEN (Turk IP) / Hetzner (yabanci IP), sahte tailscale.exe
+# Tailscale cikis noktalari: kullanici tanimli sunucu / NAS, sahte tailscale.exe
 if os.name != 'nt':
     tsj = TMP / 'ts.json'
     def ts_state(active):
         return json.dumps({'BackendState': 'Running', 'Self': {'HostName': 'pc', 'DNSName': 'pc.t.ts.net.', 'TailscaleIPs': ['100.64.0.1']},
-                           'Peer': {'a': {'ID': '1', 'HostName': 'ugreen-turkiye', 'DNSName': 'ugreen-turkiye.t.ts.net.', 'OS': 'linux', 'TailscaleIPs': ['100.64.0.2'],
-                                          'Online': True, 'ExitNodeOption': True, 'ExitNode': active == 'ugreen'},
-                                    'b': {'ID': '2', 'HostName': 'hetzner-cikis', 'DNSName': 'hetzner-cikis.t.ts.net.', 'OS': 'linux', 'TailscaleIPs': ['100.64.0.3'],
-                                          'Online': True, 'ExitNodeOption': True, 'ExitNode': active == 'hetzner'}}})
+                           'Peer': {'a': {'ID': '1', 'HostName': 'nas-cikis', 'DNSName': 'nas-cikis.t.ts.net.', 'OS': 'linux', 'TailscaleIPs': ['100.64.0.2'],
+                                          'Online': True, 'ExitNodeOption': True, 'ExitNode': active == 'nas'},
+                                    'b': {'ID': '2', 'HostName': 'sunucu-cikis', 'DNSName': 'sunucu-cikis.t.ts.net.', 'OS': 'linux', 'TailscaleIPs': ['100.64.0.3'],
+                                          'Online': True, 'ExitNodeOption': True, 'ExitNode': active == 'sunucu'}}})
     tsj.write_text(ts_state(None))
     fts = TMP / 'tailscale.exe'
     fts.write_text('#!/bin/sh\necho "ts $*" >> "%s"\ncase "$*" in status*) cat "%s";; esac\nexit 0\n' % (TMP / 'ts.log', tsj))
@@ -313,18 +313,39 @@ if os.name != 'nt':
     while time.time() - t0 < 10 and not app.ts_tree.get_children():
         pump(0.2)
     check('ts.nodes', sorted(app.ts_tree.get_children()) == ['100.64.0.2', '100.64.0.3'], app.ts_tree.get_children())
-    check('ts.info', 'ugreen-turkiye' in app.ts_info.get() and 'hetzner-cikis' in app.ts_info.get())
+    check('ts.info', 'Profil yükle' in app.ts_info.get() and 'Kur / onar' in app.ts_info.get(), app.ts_info.get())
+    check('ts.generic_location', app.ts_tree.set('100.64.0.3', 'loc') == 'kendi sunucunuz / NAS')
+    # 4.8: profil dosyasi -> liste ve konum etiketi; disa aktarma ayni dosyayi uretir
+    _pf = TMP / 'profil.json'
+    _pf.write_text(m.vpn.export_exit_profile([{'name': 'Sunucum', 'host': 'sunucu-cikis', 'kind': 'linux', 'label': 'Yurt dışı — kiralık sunucu'},
+                                              {'name': 'Ev NAS', 'host': 'nas-cikis', 'kind': 'nas'}]), encoding='utf-8')
+    app.ts_import_profile(str(_pf)); pump(0.2)
+    check('ts.profile_import', [x['host'] for x in app.ts_servers] == ['sunucu-cikis', 'nas-cikis'] and app.ts_srv_pick.get().startswith('Sunucum')
+          and app.ts_tree.set('100.64.0.3', 'loc') == 'Yurt dışı — kiralık sunucu'
+          and json.loads((setdir / 'settings.json').read_text(encoding='utf-8'))['ts_exit_servers'][0]['host'] == 'sunucu-cikis')
+    _pf2 = TMP / 'profil2.json'; app.ts_export_profile(str(_pf2))
+    check('ts.profile_export', m.vpn.parse_exit_profile(_pf2.read_text(encoding='utf-8')) == app.ts_servers)
+    check('ts.add_rejects_bad', app.ts_add_server({'name': 'X', 'host': 'kötü ad'}) is False and len(app.ts_servers) == 2)
+    app.ts_add_server({'name': 'Ofis', 'host': 'ofis-cikis', 'kind': 'linux'})
+    check('ts.add', [x['host'] for x in app.ts_servers][-1] == 'ofis-cikis' and app.ts_srv_pick.get().startswith('Ofis'))
     app.ts_tree.selection_set('100.64.0.2'); app.vpn_connect(); idle()
     tl = (TMP / 'ts.log').read_text()
     check('ts.use', 'ts set --exit-node=100.64.0.2 --exit-node-allow-lan-access=true' in tl, tl)
-    tsj.write_text(ts_state('ugreen')); app.ts_refresh()
+    tsj.write_text(ts_state('nas')); app.ts_refresh()
     t0 = time.time()
     while time.time() - t0 < 10 and not app._ts_current():
         pump(0.2)
-    check('ts.status', app.vpn_status.get().startswith('BAĞLI (Tailscale çıkışı): ugreen-turkiye'), app.vpn_status.get())
+    check('ts.status', app.vpn_status.get().startswith('BAĞLI (Tailscale çıkışı): nas-cikis'), app.vpn_status.get())
     shot('vpn-tailscale')
-    app.ts_copy_ugreen()
+    _svpn = sys.modules['sc_vpn']; _ask_v, _info_v = _svpn.messagebox.askyesno, _svpn.messagebox.showinfo
+    _svpn.messagebox.showinfo = lambda *a, **k: None
+    _svpn.messagebox.askyesno = lambda *a, **k: False
+    app.ts_srv_pick.current(1); app.ts_setup_selected()
+    check('ts.nas_compose', 'hostname: nas-cikis' in app.clipboard_get() and '--advertise-exit-node' in app.clipboard_get())
+    _seq = iter([True, False]); _svpn.messagebox.askyesno = lambda *a, **k: next(_seq)
+    app.ts_copy_nas(app.ts_servers[1])
     check('ts.clipboard', 'set --advertise-exit-node' in app.clipboard_get() and 'docker exec' in app.clipboard_get())
+    _svpn.messagebox.askyesno, _svpn.messagebox.showinfo = _ask_v, _info_v
     app.vpn_disconnect(); idle()
     check('ts.clear', 'ts set --exit-node=' in (TMP / 'ts.log').read_text().splitlines()[-1] or 'ts set --exit-node=\n' in (TMP / 'ts.log').read_text())
 
@@ -374,14 +395,14 @@ dlg = app.ts_copy_script(); pump(0.2)       # 4.3.4: pencere — komutu kopyala 
 check('net.vpn_cmd_dialog', app.clipboard_get() == m.vpn.LINUX_EXIT_NODE_SCRIPT and dlg['text'].get('1.0', 'end-1c') == m.vpn.LINUX_EXIT_NODE_SCRIPT
       and dlg['win'].winfo_exists() and not opened)
 dlg['toggle'](); pump(0.1)
-check('net.vpn_cmd_readable', 'H=hetzner-cikis' in dlg['text'].get('1.0', 'end-1c'))
+check('net.vpn_cmd_readable', 'H=%s' % m.vpn.DEFAULT_EXIT_HOST in dlg['text'].get('1.0', 'end-1c'))
 app.clipboard_clear(); dlg['copy']()
 check('net.vpn_cmd_copy', app.clipboard_get() == m.vpn.LINUX_EXIT_NODE_SCRIPT and 'Kopyalandı' in dlg['status'].get())
 dlg['run'](); pump(0.2)
-check('net.vpn_hetzner_via_ssh', opened == [picked] and net._pending_cmd.get(picked.id, '') == m.vpn.LINUX_EXIT_NODE_SCRIPT, net._pending_cmd)
+check('net.vpn_server_via_ssh', opened == [picked] and net._pending_cmd.get(picked.id, '') == m.vpn.LINUX_EXIT_NODE_SCRIPT, net._pending_cmd)
 net._pending_cmd.clear(); opened.clear()
-app.ts_copy_script('netcup')['run'](); pump(0.2)
-check('net.vpn_netcup_via_ssh', opened == [picked] and net._pending_cmd.get(picked.id, '') == m.vpn.NETCUP_EXIT_NODE_SCRIPT)
+app.ts_copy_script({'name': 'Panel', 'host': 'panel-cikis', 'kind': 'linux', 'label': ''})['run'](); pump(0.2)
+check('net.vpn_named_server_via_ssh', opened == [picked] and net._pending_cmd.get(picked.id, '') == m.vpn.linux_exit_node_script('panel-cikis'))
 net._pending_cmd.clear(); opened.clear()
 app.ts_diag_server()['run'](); pump(0.2)
 check('net.vpn_diag_via_ssh', opened == [picked] and net._pending_cmd.get(picked.id, '') == m.vpn.EXIT_NODE_DIAG_CMD)
@@ -586,118 +607,6 @@ check('st.split_admin', len(captured) == 2 and not captured[0].admin and capture
 app.start = real_start
 shot('services')
 
-# ---- 4.3 AI asistan (AI Manager): sahte istemciyle, ag yok
-import care_ai as _ai
-CALLS = []
-
-
-def _fake_chat(self, messages, document='', max_tokens=2400, **kw):
-    CALLS.append({'base': self.base, 'token': self.token, 'messages': messages, 'document': document})
-    return {'text': '**Öneri:** OrnekTray güvenle kapatılabilir.', 'provider': 'OpenAI', 'model': 'gpt-test', 'truncated': False}
-
-
-_ai.ManagerClient.chat = _fake_chat
-app.tabs.select('AI asistan'); pump(0.2)
-check('ai.page', app.tabs.tab(app.tabs.current, 'text') == 'AI asistan' and 'Bağlı değil' in app.ai_conn.get(), app.ai_conn.get())
-app.ai_url.set('agfo.example'); app.ai_token.set('agfoed.5.abcd1234.' + 'A' * 40)
-app._ai_test = lambda cfg: None
-app.ai_save_test()
-stored = json.loads((pathlib.Path(os.environ['LOCALAPPDATA']) / 'AGFO' / 'SystemCare' / 'settings.json').read_text(encoding='utf-8')).get('ai', {})
-check('ai.saved_encrypted', stored.get('url') == 'https://agfo.example' and 'agfoed' not in json.dumps(stored) and app.ai_cfg['token'].startswith('agfoed.5.'), stored)
-os.environ['USERNAME'] = 'ornekkul'
-app.st_tree.selection_set(('st1',))
-app.ai_ask_about('başlangıç öğeleri', app._st_sel(), ['name', 'enabled', 'scope', 'command'])
-for _ in range(40):
-    pump(0.05)
-    if not app.ai_busy and CALLS:
-        break
-pump(0.3)
-txt = app.ai_text.get('1.0', 'end')
-check('ai.chat_roundtrip', CALLS and CALLS[0]['base'] == 'https://agfo.example' and 'OrnekTray' in CALLS[0]['document'] and 'Öneri: OrnekTray' in txt
-      and '**' not in txt and 'gpt-test' in txt, (len(CALLS), txt[-300:]))
-CALLS.clear()
-app.ai_ask('Bu süreçler normal mi? ornekkul kullanıcısıyım', ('procs',))
-for _ in range(40):
-    pump(0.05)
-    if not app.ai_busy and CALLS:
-        break
-check('ai.context_masked', CALLS and 'chrome' in CALLS[0]['document'] and '<kullanıcı>' in CALLS[0]['messages'][-1]['content']
-      and len(CALLS[0]['messages']) == 3 and app.ai_ctx['procs'].get(), CALLS[0]['messages'] if CALLS else None)
-check('ai.no_runner', not app.busy)
-# 4.4.2: yanit gecikirse arayuz serbest; sure gosterilir; Durdur hemen birakir, gec gelen yanit yok sayilir
-import threading as _th
-_gate = _th.Event()
-
-
-def _slow_chat(self, messages, document='', **kw):
-    _gate.wait(5)
-    return {'text': 'GEC YANIT', 'actions': [], 'provider': 'x', 'model': 'y', 'truncated': False}
-
-
-_ai.ManagerClient.chat = _slow_chat
-app.ai_ask('Yavaş soru', ())
-pump(1.3)
-check('ai.wait_shows_time', app.ai_busy and 'sn' in app.ai_state.get() and str(app.ai_stop_btn.cget('state')) == 'normal' and not app.busy,
-      app.ai_state.get())
-app.ai_stop(); pump(0.2)
-check('ai.stop_frees', not app.ai_busy and 'Durduruldu' in app.ai_text.get('1.0', 'end') and str(app.ai_send_btn.cget('state')) == 'normal')
-_gate.set(); pump(0.6)
-check('ai.late_reply_ignored', 'GEC YANIT' not in app.ai_text.get('1.0', 'end'))
-_ai.ManagerClient.chat = _fake_chat
-# 4.3.1: uygulanabilir oneriler — secilebilir liste, dogrulama, onayla uygulama
-ACTS = [{'type': 'startup_disable', 'name': 'OrnekTray', 'risk': 'güvenli', 'why': 'gereksiz'},
-        {'type': 'startup_disable', 'name': 'OneDrive', 'risk': 'dikkat', 'why': 'eşitleme'},
-        {'type': 'startup_disable', 'name': 'Eski.lnk', 'risk': 'güvenli', 'why': 'x'},
-        {'type': 'service_disabled', 'name': 'RpcSs', 'risk': 'güvenli', 'why': 'yanlış öneri'},
-        {'type': 'service_manual', 'name': 'OrnekGuncelleme', 'risk': 'güvenli', 'why': 'gecikmeli'},
-        {'type': 'process_end', 'name': 'chrome', 'risk': 'dikkat', 'why': 'bellek'},
-        {'type': 'open_page', 'name': 'NVIDIA', 'risk': 'güvenli', 'why': 'sürücü'},
-        {'type': 'startup_disable', 'name': 'Yok Boyle', 'risk': 'güvenli', 'why': 'x'}]
-
-
-def _fake_chat2(self, messages, document='', max_tokens=4000, actions=True, **kw):
-    CALLS.append({'messages': messages})
-    return {'text': 'Önerilerim aşağıda.', 'actions': [dict(a) for a in ACTS], 'provider': 'OpenAI', 'model': 'gpt-test', 'truncated': False}
-
-
-_ai.ManagerClient.chat = _fake_chat2
-CALLS.clear()
-app.ai_ask('Açılışı hızlandır', ('startup',))
-for _ in range(60):
-    pump(0.05)
-    if not app.ai_busy and CALLS and app.ai_acts.labels:
-        break
-pump(0.2)
-P = app.ai_acts.payload
-rows = {P[i]['name']: P[i] for i in P}
-check('ai.actions_listed', app.ai_actbox.winfo_manager() == 'pack' and len(P) == 8 and app.ai_act_count.get() == '8 öneri · 5 uygulanabilir', (app.ai_act_count.get(), len(P)))
-check('ai.actions_validated', rows['OrnekTray']['ok'] and not rows['Eski.lnk']['ok'] and rows['Eski.lnk']['note'] == 'zaten devre dışı'
-      and not rows['RpcSs']['ok'] and 'gerekli' in rows['RpcSs']['note'] and not rows['Yok Boyle']['ok'] and rows['chrome']['ok'] and rows['NVIDIA']['ok'],
-      {k: (v['ok'], v['note']) for k, v in rows.items()})
-checked = sorted(P[i]['name'] for i in app.ai_acts.checked)
-check('ai.default_checked_safe_only', checked == ['NVIDIA', 'OrnekGuncelleme', 'OrnekTray'], checked)
-captured = []
-app.start = lambda jobs, quiet=False: captured.extend(jobs) or True
-import tkinter.messagebox as _mb
-_ask = _mb.askyesno
-asked = []
-sc_ai_mod = sys.modules['sc_ai']
-sc_ai_mod.messagebox.askyesno = lambda t, m: asked.append(m) or True
-app.ai_apply()
-cmds = [(j.title, j.cmd[j.cmd.index('-Action') + 1] if '-Action' in j.cmd else '', j.admin) for j in captured]
-st_items = _json.loads(_b64.b64decode(captured[0].cmd[captured[0].cmd.index('-ItemsB64') + 1])) if captured else []
-check('ai.apply_jobs', len(captured) == 2 and captured[0].admin and st_items == [{'scope': 'hklm-run', 'name': 'OrnekTray'}]
-      and 'svc-action' in captured[1].cmd and captured[1].cmd[-1] == 'manual' and asked and 'OrnekTray' in asked[0], (cmds, asked))
-captured.clear(); asked.clear()
-app.ai_acts.set_all(False); app.ai_acts.set_checked([i for i in P if P[i]['name'] == 'chrome'][0], True)
-app.ai_apply()
-kill = _json.loads(_b64.b64decode(captured[0].cmd[captured[0].cmd.index('-ItemsB64') + 1])) if captured else []
-check('ai.apply_kill', kill == [{'pid': 4120, 'name': 'chrome'}] and captured[0].cmd[-1] == 'kill', kill)
-sc_ai_mod.messagebox.askyesno = _ask
-app.start = real_start
-captured.clear()
-shot('ai')
-
 # ---- 4.4 Internet hizi + DNS yonetimi (sahte tarama kayitlari; PowerShell yok)
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from net_fixture import NET_SCAN  # noqa: E402
@@ -855,22 +764,8 @@ app.vv_tree.set_checked('c41415841', True)
 check('vive.sync_between_lists', '41415841' in app.vv_sel and 'f41415841' in app.vv_found.checked)
 app.vv_found.set_checked('f41415841', False)
 check('vive.sync_back', '41415841' not in app.vv_sel and 'c41415841' not in app.vv_tree.checked)
-# AI aciklama: sahte AI Manager; yalniz secili ID'ler sorulur, yanit onbellege ve sutuna yazilir
-_asked = []
-class _FakeAI:
-    def chat(self, msgs, doc='', max_tokens=0, actions=True, should_stop=None):
-        _asked.append(msgs[-1]['content'])
-        return {'text': '39145991 | Dosya Gezgininde sekmeler | önerim: güvenli\n42592269 | Görev çubuğunda Görevi sonlandır | önerim: güvenli\n11111111 | uydurma'}
-_cfg_ai, _cli_ai, _bg_ai = getattr(app, 'ai_cfg', {}), app._ai_client, app._ai_bg
-app.ai_cfg = {'url': 'https://ornek.invalid'}; app._ai_client = lambda cfg=None: _FakeAI(); app._ai_bg = lambda fn, done: done(True, fn())
-app.vv_notes = {}
-app.vv_explain()
-check('vive.ai_explain', len(_asked) == 1 and '39145991' in _asked[0] and '41415841' not in _asked[0]
-      and set(app.vv_notes) == {'39145991', '42592269'} and 'sekmeler' in app.vv_found.tree.set('f39145991', 'note')
-      and _vv.load_notes(m.core.APP_DATA_DIR).get('42592269', '').startswith('Görev'), (_asked, app.vv_notes))
-app.ai_cfg, app._ai_client, app._ai_bg = _cfg_ai, _cli_ai, _bg_ai
 app.vv_found.tree.selection_set(('f39145991',)); pump(0.1)
-check('vive.detail', 'sekmeler' in app.vv_detail.get() and 'File Explorer Tabs' in app.vv_detail.get(), app.vv_detail.get())
+check('vive.detail', 'File Explorer Tabs' in app.vv_detail.get() and 'Dosya Gezgini' in app.vv_detail.get(), app.vv_detail.get())
 shot('vive-secim')
 started4 = []
 real_start4 = app.start
@@ -896,6 +791,14 @@ check('vive.clear_sel', not app.vv_sel and not app.vv_found.checked and not app.
 app.start = real_start4
 shot('vive')
 
+# 4.8 Store kipi: guncelleyici acilmaz, GitHub denetimi calismaz
+_scm = sys.modules['sc_common']; _inf = _scm.messagebox.showinfo; _said = []
+_scm.messagebox.showinfo = lambda *a, **k: _said.append(a)
+m.core.STORE = True
+_had = getattr(app, 'upd_win', None)
+app.open_updater(); app.gh_check(force=True)
+check('store.no_updater', getattr(app, 'upd_win', None) is _had and _said and 'Microsoft Store' in _said[0][1])
+m.core.STORE = False; _scm.messagebox.showinfo = _inf
 check('busy_free', not app.busy)
 app.destroy()
 fails = [n for n, ok in RESULTS if not ok]

@@ -48,7 +48,7 @@ class VpnPage:
         self.gate_tree.tag_configure('on', foreground=OK_C)
         self.vpn_gate, self.gate_ping, self.gate_proc, self.gate_active = [], {}, None, None
         self.gate_dir = core.APP_DATA_DIR / 'vpngate'
-        # Tailscale cikis noktalari: yurt disinda Turk IP'si (Turkiye'deki bilgisayar) / Turkiye'de yabanci IP (Hetzner)
+        # Tailscale cikis noktalari: kullanicinin kendi sunuculari / NAS'i (liste kullanici tanimli, profil dosyasiyla tasinir)
         tsf = tk.Frame(self.vpn_holder, bg=PANEL)
         self.vpn_ts_frame = tsf
         tsb = tk.Frame(tsf, bg=PANEL); tsb.pack(fill='x', pady=(0, 6))
@@ -57,10 +57,16 @@ class VpnPage:
         self.btn(tsb, 'Yönetim panelini aç', lambda: self._open_url(vpn.TS_ADMIN_URL), 'ghost', action=False)
         tsb2 = tk.Frame(tsf, bg=PANEL); tsb2.pack(fill='x', pady=(0, 6))     # sunucu kurulum/onarim: ayri satir (dar pencerede kesilmesin)
         tk.Label(tsb2, text='Çıkış sunucuları:', fg=FG, bg=PANEL, font=('Segoe UI', 9, 'bold')).pack(side='left', padx=(0, 6))
-        self.btn(tsb2, 'UGREEN (Türk IP)', self.ts_copy_ugreen, 'ghost', action=False)
-        self.btn(tsb2, 'Hetzner kur/onar', lambda: self.ts_copy_script('hetzner'), 'ghost', action=False)
-        self.btn(tsb2, 'netcup kur/onar', lambda: self.ts_copy_script('netcup'), 'ghost', action=False)
+        self.ts_servers = vpn.normalize_exit_servers(self.settings.get('ts_exit_servers') or [])
+        self.ts_srv_pick = ttk.Combobox(tsb2, state='readonly', width=26)
+        self.ts_srv_pick.pack(side='left', padx=(0, 6))
+        self.btn(tsb2, 'Kur / onar', self.ts_setup_selected, 'ghost', action=False)
+        self.btn(tsb2, 'Ekle…', self.ts_add_server, 'ghost', action=False)
+        self.btn(tsb2, 'Sil', self.ts_remove_server, 'ghost', action=False)
+        self.btn(tsb2, 'Profil yükle…', self.ts_import_profile, 'ghost', action=False)
+        self.btn(tsb2, 'Profil kaydet…', self.ts_export_profile, 'ghost', action=False)
         self.btn(tsb2, 'Sunucuyu tanıla', self.ts_diag_server, 'ghost', action=False)
+        self._ts_fill_servers()
         self.ts_info = tk.StringVar(value='')
         tk.Label(tsf, textvariable=self.ts_info, fg=MUTED, bg=PANEL, font=('Segoe UI', 9), anchor='w', justify='left',
                  wraplength=int(1080 * self.scale)).pack(fill='x', pady=(0, 6))
@@ -101,7 +107,7 @@ class VpnPage:
         self._vpn_wg_label()
         self._vpn_render()
         if 'vpn_source' not in self.settings and not self.vpn_tunnels:
-            self.vpn_src.set('ts')                             # varsayilan: kendi cikislariniz (UGREEN = Turk IP, Hetzner = yabanci IP)
+            self.vpn_src.set('ts')                             # varsayilan: kendi cikislariniz (Tailscale)
         self._gate_restore()
         self._vpn_switch_src(initial=True)
         self.after(500, self._vpn_poll)
@@ -481,9 +487,8 @@ class VpnPage:
             self.ts_info.set('Tailscale kurulu değil. "Bağlan"a basınca kurulur. Kurulum sonrası "Tailscale\'e giriş yap" ile Google/Microsoft hesabınızla '
                              'giriş yapın (kişisel kullanım ücretsiz).')
         else:
-            how = ('Yurt dışında Türk IP\'si: "UGREEN (Türk IP)" ile aldığınız Docker projesini NAS\'ta oluşturun (çıkış adı ugreen-turkiye). '
-                   'Türkiye\'de yabancı IP: "Hetzner / netcup kur/onar" ile aldığınız komutu ilgili sunucuda (AGFO Root Terminal / SSH) çalıştırın '
-                   '(çıkış adları hetzner-cikis, netcup-cikis). '
+            how = ('Kendi sunucunuzu ya da NAS\'ınızı çıkış noktası yapmak için "Ekle…" ile tanımlayın (ya da "Profil yükle…"), listeden seçip '
+                   '"Kur / onar"a basın: Linux sunucu için tek satırlık komut, NAS için Docker Compose ayarı verilir. '
                    'Her yeni çıkış noktasını bir kez "Yönetim panelini aç" > makine > Edit route settings > "Use as exit node" ile onaylayın.')
             oth = [o for o in (st.get('others') or []) if o['os'] in ('linux', '')]
             extra = ''
@@ -509,11 +514,7 @@ class VpnPage:
         for n in nodes:
             if want != 'Tümü' and not want.endswith('(%s)' % n['cc']):
                 continue
-            loc = ', '.join(x for x in (n['city'], n['country']) if x) or (
-                'Türkiye — UGREEN NAS (Türk IP)' if any(k in n['name'].lower() for k in ('ugreen', 'nas', 'dxp', 'dh2', 'dh4')) else
-                'Yurt dışı — Hetzner (yabancı IP)' if 'hetzner' in n['name'].lower() else
-                'Yurt dışı — netcup (yabancı IP)' if 'netcup' in n['name'].lower() else
-                'kendi sunucunuz / NAS' if n['os'] == 'linux' else 'kendi cihazınız')
+            loc = vpn.node_location(n, self.ts_servers)
             p = self.ts_ping.get(n['ip'])
             state = 'ÇIKIŞ (kullanılıyor)' if n['active'] else ('çevrimiçi' if n['online'] else 'çevrimdışı')
             if isinstance(p, int) and p >= 0:
@@ -600,7 +601,7 @@ class VpnPage:
         self.start([Job('Tailscale çıkış noktası ' + ('aç' if on else 'kapat'), cmd=vpn.ts_advertise_cmd(self.ts_exe, on), on_done=done, cancel_ok=False)])
 
     def _server_cmd_dialog(self, title, intro, command, readable, run_title, run_hint):
-        """Sunucu komutu penceresi: tek satiri kopyala (sunucunun kendi SSH'inde / AGFO Root Terminal'de yapistirmak icin),
+        """Sunucu komutu penceresi: tek satiri kopyala (sunucunun kendi SSH'inde / sunucu paneli terminalinde yapistirmak icin),
         okunur betigi goster, ya da System Care'in kayitli SSH baglantisiyla calistir."""
         self.clipboard_clear()
         self.clipboard_append(command)
@@ -629,14 +630,14 @@ class VpnPage:
             txt.insert('1.0', readable if state['readable'] else command)
             txt.configure(state='disabled', wrap='none' if state['readable'] else 'char')
             view_btn.configure(text='Tek satırı göster' if state['readable'] else 'Okunur betiği göster')
-        status = tk.StringVar(value='Tek satırlık komut panoya kopyalandı. Sunucunun SSH\'ine (root) ya da AGFO Root Terminal\'e yapıştırıp Enter\'a basın.')
+        status = tk.StringVar(value='Tek satırlık komut panoya kopyalandı. Sunucunun SSH\'ine (root) ya da sunucu panelinin terminaline yapıştırıp Enter\'a basın.')
         tk.Label(win, textvariable=status, fg=ACCENT, bg=PANEL, font=('Segoe UI', 9, 'bold'), anchor='w', justify='left',
                  wraplength=int(720 * self.scale)).pack(fill='x', padx=16)
         bar = tk.Frame(win, bg=PANEL); bar.pack(fill='x', padx=16, pady=(8, 14))
 
         def copy():
             self.clipboard_clear(); self.clipboard_append(command)
-            status.set('Kopyalandı. Sunucunun SSH\'ine (root) ya da AGFO Root Terminal\'e yapıştırın.')
+            status.set('Kopyalandı. Sunucunun SSH\'ine (root) ya da sunucu panelinin terminaline yapıştırın.')
 
         def toggle():
             state['readable'] = not state['readable']; show()
@@ -660,11 +661,16 @@ class VpnPage:
         self.srv_dialog = {'win': win, 'copy': copy, 'run': run, 'toggle': toggle, 'text': txt, 'status': status}
         return self.srv_dialog
 
-    def ts_copy_script(self, key='hetzner'):
-        name, host, what = vpn.EXIT_NODE_SERVERS[key]
+    def ts_copy_script(self, server=None):
+        """Linux sunucu: cikis noktasi kur/onar komutu penceresi. server: kayit (dict), makine adi ya da None."""
+        if isinstance(server, dict):
+            name, host = server['name'], server['host']
+        else:
+            host = server or vpn.DEFAULT_EXIT_HOST
+            name = host
         self.write('%s çıkış noktası kur/onar komutu hazırlandı (makine adı %s). Okunur betik pencerede.\n' % (name, host))
         return self._server_cmd_dialog(
-            '%s — kur / onar (%s)' % (name, what),
+            '%s — kur / onar' % name,
             '%s sunucusunda root olarak çalıştırın. Tailscale yoksa kurar (ekrandaki login.tailscale.com bağlantısıyla aynı hesapla giriş '
             'yapın), varsa yalnız çıkış noktalığını açar; ad ve DNS ayarı değişmez. firewalld / CSF / ufw varsa Tailscale trafiğinin '
             'iletilmesine izin verir, gerekirse Tailscale\'i yeniden başlatır ve sonunda TAMAM / SORUN satırlarıyla tanı gösterir. '
@@ -672,45 +678,136 @@ class VpnPage:
             vpn.linux_exit_node_script(host), vpn.linux_exit_node_body(host), '%s — çıkış noktası' % name,
             'Listeden %s sunucusunu seçin. Bittikten sonra çıktının sonundaki TAMAM / SORUN satırlarına bakın.' % name)
 
+    # ------------------------------------------------------------------ 4.8: kullanici tanimli cikis sunuculari
+    def _ts_fill_servers(self, select=None):
+        vals = ['%s (%s · %s)' % (s['name'], s['host'], vpn.EXIT_KINDS[s['kind']]) for s in self.ts_servers]
+        self.ts_srv_pick.configure(values=vals or ['(sunucu yok — Ekle… / Profil yükle…)'])
+        idx = next((i for i, s in enumerate(self.ts_servers) if s['host'] == select), 0 if vals else None)
+        self.ts_srv_pick.current(idx if idx is not None else 0)
+
+    def _ts_selected_server(self):
+        i = self.ts_srv_pick.current()
+        return self.ts_servers[i] if self.ts_servers and 0 <= i < len(self.ts_servers) else None
+
+    def _ts_save_servers(self, select=None):
+        self.ts_servers = vpn.normalize_exit_servers(self.ts_servers)
+        self.settings['ts_exit_servers'] = self.ts_servers
+        core.save_settings(self.settings)
+        self._ts_fill_servers(select)
+        if getattr(self, 'ts_status', None):
+            self._ts_render()
+
+    def ts_setup_selected(self):
+        s = self._ts_selected_server()
+        if not s:
+            messagebox.showinfo('Çıkış sunucuları', 'Önce "Ekle…" ile bir sunucu tanımlayın ya da "Profil yükle…" ile profil dosyanızı açın.'); return
+        return self.ts_copy_nas(s) if s['kind'] == 'nas' else self.ts_copy_script(s)
+
+    def ts_add_server(self, rec=None):
+        """rec verilirse dogrudan ekler (testler); yoksa kucuk bir pencere acar."""
+        if rec is not None:
+            got = vpn.normalize_exit_servers([rec])
+            if not got:
+                return False
+            self.ts_servers = vpn.merge_exit_servers(self.ts_servers, got)
+            self._ts_save_servers(got[0]['host'])
+            return True
+        win = tk.Toplevel(self); win.title('Çıkış sunucusu ekle'); win.configure(bg=PANEL); win.transient(self)
+        fr = tk.Frame(win, bg=PANEL, padx=14, pady=12); fr.pack(fill='both', expand=True)
+        v = {k: tk.StringVar(value=d) for k, d in (('name', ''), ('host', ''), ('label', ''), ('kind', 'linux'))}
+        for r, (k, t) in enumerate((('name', 'Ad'), ('host', 'Tailscale makine adı'), ('label', 'Konum etiketi (isteğe bağlı)'))):
+            tk.Label(fr, text=t, fg=FG, bg=PANEL).grid(row=r, column=0, sticky='w', pady=3)
+            ttk.Entry(fr, textvariable=v[k], width=32).grid(row=r, column=1, sticky='we', pady=3, padx=(8, 0))
+        kr = tk.Frame(fr, bg=PANEL); kr.grid(row=3, column=1, sticky='w', pady=3, padx=(8, 0))
+        tk.Label(fr, text='Tür', fg=FG, bg=PANEL).grid(row=3, column=0, sticky='w')
+        for key, title in vpn.EXIT_KINDS.items():
+            ttk.Radiobutton(kr, text=title, value=key, variable=v['kind']).pack(side='left', padx=(0, 10))
+        tk.Label(fr, text='Makine adı: küçük harf, rakam, tire (ör. sunucum-cikis).', fg=MUTED, bg=PANEL, font=('Segoe UI', 9)).grid(
+            row=4, column=0, columnspan=2, sticky='w', pady=(4, 8))
+
+        def ok():
+            rec2 = {k: x.get() for k, x in v.items()}
+            if not self.ts_add_server(rec2):
+                messagebox.showerror('Çıkış sunucusu', 'Makine adı geçersiz ya da boş (küçük harf, rakam, tire).', parent=win); return
+            win.destroy()
+        bb = tk.Frame(fr, bg=PANEL); bb.grid(row=5, column=0, columnspan=2, sticky='e')
+        self.mkbtn(bb, 'Ekle', ok, 'go', small=True).pack(side='right')
+        self.mkbtn(bb, 'Vazgeç', win.destroy, 'ghost', small=True).pack(side='right', padx=6)
+        win.bind('<Return>', lambda _e: ok()); win.bind('<Escape>', lambda _e: win.destroy())
+        return win
+
+    def ts_remove_server(self):
+        s = self._ts_selected_server()
+        if not s or not messagebox.askyesno('Çıkış sunucuları', '"%s" listeden silinsin mi? (Sunucunun kendisine dokunulmaz.)' % s['name']):
+            return
+        self.ts_servers = [x for x in self.ts_servers if x['host'] != s['host']]
+        self._ts_save_servers()
+
+    def ts_import_profile(self, path=None):
+        path = path or filedialog.askopenfilename(title='Çıkış sunucusu profili', filetypes=[('System Care profili', '*.json'), ('Tümü', '*.*')])
+        if not path:
+            return
+        try:
+            got = vpn.parse_exit_profile(pathlib.Path(path).read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError) as e:
+            messagebox.showerror('Profil yükle', str(e)); return
+        self.ts_servers = vpn.merge_exit_servers(self.ts_servers, got)
+        self._ts_save_servers(got[0]['host'])
+        self.write('Çıkış sunucusu profili yüklendi: %s\n' % ', '.join('%s (%s)' % (s['name'], s['host']) for s in got))
+        return got
+
+    def ts_export_profile(self, path=None):
+        if not self.ts_servers:
+            messagebox.showinfo('Profil kaydet', 'Kaydedilecek sunucu yok.'); return
+        path = path or filedialog.asksaveasfilename(title='Çıkış sunucusu profilini kaydet', defaultextension='.json',
+                                                    initialfile='cikis-sunuculari.json', filetypes=[('System Care profili', '*.json')])
+        if not path:
+            return
+        pathlib.Path(path).write_text(vpn.export_exit_profile(self.ts_servers), encoding='utf-8')
+        self.write('Çıkış sunucusu profili kaydedildi: %s\n' % path)
+        return path
+
     def ts_diag_server(self):
-        """Linux cikis sunucusunda (netcup / Hetzner) neyin eksik oldugunu gosterir; hicbir seyi degistirmez."""
+        """Linux cikis sunucusunda neyin eksik oldugunu gosterir; hicbir seyi degistirmez."""
         return self._server_cmd_dialog(
             'Çıkış sunucusu tanısı (yalnız okur)',
             'Bağlanınca internete çıkılamayan sunucuda root olarak çalıştırın. Hiçbir şeyi değiştirmez; SORUN satırları neyin eksik olduğunu '
             'gösterir. Sonra o sunucunun "kur/onar" komutunu çalıştırmak bunları düzeltir.',
             vpn.EXIT_NODE_DIAG_CMD, vpn.EXIT_NODE_DIAG_BODY, 'Çıkış sunucusu tanısı', 'Bağlanınca çalışmayan çıkış sunucusunu seçin.')
 
-    def ts_copy_ugreen(self):
-        if messagebox.askyesno('UGREEN NAS — Türk IP çıkışı', 'UGREEN NAS Tailscale yönetim panelinde zaten görünüyor mu?\n\n'
+    def ts_copy_nas(self, server=None):
+        host = server['host'] if isinstance(server, dict) else (server or 'nas-cikis')
+        name = server['name'] if isinstance(server, dict) else host
+        if messagebox.askyesno('%s — NAS çıkışı' % name, 'Bu NAS Tailscale yönetim panelinde zaten görünüyor mu?\n\n'
                                'Evet: mevcut kuruluma çıkış noktalığını açan tek satırlık SSH komutu kopyalanır.\n'
                                'Hayır: sıfırdan kurulum için Docker Compose ayarı kopyalanır.'):
             self.clipboard_clear()
             self.clipboard_append(vpn.NAS_EXIT_NODE_CMD)
-            self.write('UGREEN NAS için SSH komutu panoya kopyalandı.\n')
-            if messagebox.askyesno('UGREEN NAS — Türk IP çıkışı', 'Komut panoya kopyalandı.\n\nKayıtlı bir SSH sunucusu (NAS) üzerinde System Care\'den '
+            self.write('%s için SSH komutu panoya kopyalandı.\n' % name)
+            if messagebox.askyesno('%s — NAS çıkışı' % name, 'Komut panoya kopyalandı.\n\nKayıtlı bir SSH sunucusu (NAS) üzerinde System Care\'den '
                                    'şimdi çalıştırılsın mı?\n\nHayır: komutu kendiniz çalıştırırsınız.'):
-                self.net.run_on_server(vpn.NAS_EXIT_NODE_CMD, 'UGREEN NAS — çıkış noktası',
-                                       'Önce UGOS > Denetim Masası > Terminal > SSH\'yi açın. Bağlandıktan sonra "TAMAM" yazısını görünce '
+                self.net.run_on_server(vpn.NAS_EXIT_NODE_CMD, '%s — çıkış noktası' % name,
+                                       'Önce NAS ayarlarında SSH\'yi açın. Bağlandıktan sonra "TAMAM" yazısını görünce '
                                        '"Yönetim panelini aç" > NAS > Edit route settings > "Use as exit node" işaretleyin.')
                 return
-            messagebox.showinfo('UGREEN NAS — mevcut Tailscale',
-                                '1) UGOS > Denetim Masası > Terminal > SSH\'yi açın.\n'
+            messagebox.showinfo('%s — mevcut Tailscale' % name,
+                                '1) NAS ayarlarında SSH\'yi açın.\n'
                                 '2) Windows\'ta PowerShell: ssh <NAS kullanıcı adınız>@<NAS yerel IP\'si> ve parolanızla girin.\n'
                                 '3) Panodaki komutu yapıştırın (sağ tık), Enter; sudo parola sorarsa aynı parolayı girin.\n'
-                                '   "TAMAM" yazmalı. "TAILSCALE BULUNAMADI" yazarsa çıktıyı bize gönderin.\n'
+                                '   "TAMAM" yazmalı. "TAILSCALE BULUNAMADI" yazarsa Tailscale NAS\'ta kurulu değildir.\n'
                                 '4) "Yönetim panelini aç" > NAS makinesi > Edit route settings > "Use as exit node" > Save.\n\n'
                                 'Makinenin adı ve ayarları değişmez; NAS listede "çıkış noktası" olarak görünür.')
             return
         self.clipboard_clear()
-        self.clipboard_append(vpn.UGREEN_COMPOSE)
-        self.write('UGREEN NAS için Docker Compose ayarı panoya kopyalandı.\n')
-        messagebox.showinfo('UGREEN NAS — Türk IP çıkışı',
-                            '1) UGREEN NAS\'ta Docker uygulamasını açın > Proje > Oluştur.\n'
+        self.clipboard_append(vpn.nas_compose(host))
+        self.write('%s için Docker Compose ayarı panoya kopyalandı (makine adı %s).\n' % (name, host))
+        messagebox.showinfo('%s — NAS çıkışı' % name,
+                            '1) NAS\'ta Docker / Container Manager uygulamasını açın > Proje (Compose) > Oluştur.\n'
                             '2) Proje adı: tailscale-cikis; yol olarak paylaşılan bir klasör seçin (ör. /docker/tailscale).\n'
                             '3) Compose alanına panodaki ayarı yapıştırın ve projeyi başlatın.\n'
                             '4) Kapsayıcı (tailscale-cikis) > Günlük: çıkan login.tailscale.com bağlantısını açıp aynı Tailscale hesabıyla giriş yapın.\n'
-                            '5) "Yönetim panelini aç" > ugreen-turkiye > Edit route settings > "Use as exit node" işaretleyin.\n\n'
-                            'Sonra bu listede "ugreen-turkiye" görünür; yurt dışındayken seçip Bağlan\'a basın.')
+                            '5) "Yönetim panelini aç" > %s > Edit route settings > "Use as exit node" işaretleyin.\n\n'
+                            'Sonra bu listede "%s" görünür; seçip Bağlan\'a basın.' % (host, host))
 
     def ts_ping_all(self, nodes=None, then=None):
         nodes = [n for n in (nodes if nodes is not None else (self.ts_status or {}).get('nodes') or []) if n['online'] and n['ip']]

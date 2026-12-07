@@ -142,6 +142,16 @@ jobs:
           $h = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           "$h  $zip" | Set-Content -Encoding ascii "$zip.sha256"
           gh release upload $env:TAG $zip "$zip.sha256" --clobber
+      - name: Microsoft Store paketi (MSIX; Partner Center kimligi depo degiskenlerinde tanimliysa)
+        if: vars.STORE_IDENTITY_NAME != '' && vars.STORE_PUBLISHER != ''
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          $v = $env:TAG -replace '^system-care-v',''
+          $msix = "AGFO-System-Care-v$v-Store.msix"
+          pwsh -File system-care/packaging/store/build_msix.ps1 -Source 'dist-rt\AGFO System Care' -Version $v -Out $msix `
+            -IdentityName '${{ vars.STORE_IDENTITY_NAME }}' -Publisher '${{ vars.STORE_PUBLISHER }}' -PublisherDisplayName '${{ vars.STORE_PUBLISHER_DISPLAY_NAME || 'AGFO' }}'
+          gh release upload $env:TAG $msix --clobber
 
   supertools:
     needs: detect

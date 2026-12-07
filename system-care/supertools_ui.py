@@ -42,13 +42,13 @@ class SuperToolsMixin:
                                            values=diag.TOOL_OPTIONS)
         self.diag_tool_combo.grid(row=1, column=0, padx=(0, 12), sticky="w", pady=(6, 0))
         ttk.Label(form, text="Komut / alan adı / IP", style="White.TLabel").grid(row=0, column=2, sticky="w")
-        self.diag_input_var = tk.StringVar(value="agfocert.com")
+        self.diag_input_var = tk.StringVar(value="example.com")
         self.diag_entry = ttk.Entry(form, textvariable=self.diag_input_var, font=("Consolas", 11))
         self.diag_entry.grid(row=1, column=2, sticky="ew", pady=(6, 0))
         self.diag_entry.bind("<Return>", lambda _event: self._run_diagnostic())
         self.diag_run_btn = ttk.Button(form, text="Çalıştır", style="Blue.TButton", command=self._run_diagnostic)
         self.diag_run_btn.grid(row=1, column=3, padx=(9, 0), pady=(6, 0))
-        ttk.Label(page, text="Tek kutuda örnekler:  mx: agfocert.com    dmarc: agfocert.com    "
+        ttk.Label(page, text="Tek kutuda örnekler:  mx: example.com    dmarc: example.com    "
                   "tcp: 192.168.1.20:445    smtp: mail.example.com:587",
                   style="Info.TLabel").grid(row=2, column=0, padx=14, sticky="w", pady=(5, 7))
         quick = ttk.Frame(page, style="White.TFrame")
