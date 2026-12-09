@@ -66,7 +66,7 @@ function agfo_api_post( $url, $headers, $body, $args = [] ) {
     $b = json_decode( $body, true );
     $sys = $b['messages'][0]['content'] ?? '';
     $u = $b['messages'][1]['content'] ?? '';
-    preg_match_all( '#<agfo_source>\n(.*?)\n</agfo_source>#s', $u, $m );
+    preg_match_all( '#<(?:agfo_)?source>\n(.*?)\n</(?:agfo_)?source>#s', $u, $m );   // AI Manager 17.2x: <source>
     if ( strpos( $sys, 'OUTPUT FORMAT OVERRIDE' ) !== false && ! empty( $m[1] ) ) {     // Markdown kipi: Markdown don
         $md = mb_strtoupper( end( $m[1] ) );
         return [ 'http_code' => 200, 'body' => json_encode( [ 'choices' => [ [ 'message' => [ 'content' => "<think>plan</think>\n" . $md ], 'finish_reason' => 'stop' ] ] ] ) ];
