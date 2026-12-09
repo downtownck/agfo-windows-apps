@@ -71,6 +71,10 @@ def selftest(out_path: str) -> int:
                    providers=sorted(ai.PROVIDERS), actions=len(core.CONTENT_ACTIONS), docx=back)
         import tkinter  # noqa: F401
         res['tk'] = True
+        # 2.16: modern gorunum (ttkbootstrap) EXE'nin icinde olmali; temanin bicim tanimi yuklenebilmeli
+        import agfo_theme as _th
+        _tbm, _tbs = _th.load_ttkbootstrap()
+        res['ui'] = 'modern' if _tbm is not None else 'classic: ' + _tbs
         import pypdf
         import agfo_sources as _s
         tp = os.path.join(tempfile.gettempdir(), 'agfo-editor-selftest.txt')
@@ -79,7 +83,7 @@ def selftest(out_path: str) -> int:
         ch, _mode = _s.select_context({'t': _s.extract(tp)}, 'temizlik')
         os.unlink(tp)
         res['pypdf'] = pypdf.__version__
-        res['ok'] = res['ok'] and bool(ch)
+        res['ok'] = res['ok'] and bool(ch) and res['ui'] == 'modern'
         # 1.3: PDF duzenleyici - pdfium ile cizim + katmanli kaydetme (derlenmis EXE'de DLL'lerin varligini dogrular)
         import agfo_pdf as _p
         pp = os.path.join(tempfile.gettempdir(), 'agfo-editor-selftest.pdf')
@@ -306,6 +310,7 @@ import tkinter.font as tkfont  # noqa: E402
 from tkinter import colorchooser, filedialog, messagebox, ttk  # noqa: E402
 
 import agfo_richtext as rtext  # noqa: E402
+import agfo_theme as uitheme  # noqa: E402  # 2.16: ttkbootstrap gorunum + ortak fare tekerlegi
 
 # 2.0: iki tema. Renkler modul degiskenidir; tema acilista (ayarlardan) uygulanir, degisiklik yeniden baslatinca gecer.
 THEMES = {
@@ -839,8 +844,10 @@ class App(tk.Tk):
             pass
 
     def _style(self):
-        s = ttk.Style(self)
-        s.theme_use('clam')
+        # 2.16: System Care ile ayni teknoloji - editor paleti ttkbootstrap temasi olarak kaydedilir (yoksa 'clam');
+        # asagidaki ayarlar iki yolda da ayni renkleri verir.
+        s = uitheme.apply_style(self, THEME, THEMES[THEME], self.settings.get('modern_ui', True))
+        uitheme.install_wheel_router(self)
         s.configure('.', background=PANEL, foreground=FG, fieldbackground=PANEL2, font=('Segoe UI', 10), bordercolor=LINE,
                     lightcolor=PANEL2, darkcolor=PANEL2)
         s.configure('TNotebook', background=BG, borderwidth=0, tabmargins=(0, 4, 0, 0))
@@ -877,6 +884,11 @@ class App(tk.Tk):
         s.configure('Sash', background=BG, sashthickness=6)
 
     def btn(self, parent, text, cmd, kind='normal', side='left', **kw):
+        if uitheme.engine() == 'ttkbootstrap':                # 2.16: ttkbootstrap dugmesi
+            b = uitheme.make_button(parent, text, cmd, kind, **kw)
+            if side:
+                b.pack(side=side, padx=(0, 6), pady=2)
+            return b
         colors = {'normal': SEL_BG, 'primary': PRIMARY, 'ghost': PANEL2, 'go': '#1f6a4a', 'danger': '#6b2f2f'}
         fgs = {'normal': SEL_FG, 'ghost': BTN_FG}
         b = tk.Button(parent, text=text, command=cmd, bg=colors[kind], fg=fgs.get(kind, '#ffffff'), activebackground=ACCENT,
@@ -2002,6 +2014,9 @@ class App(tk.Tk):
         cur = self.settings.get('ui_theme', 'dark')
         for key, label in THEME_LABELS.items():
             m.add_command(label=('✓ ' if cur == key else '    ') + label, command=lambda k=key: self.set_theme(k))
+        m.add_separator()                                   # 2.16
+        on = self.settings.get('modern_ui', True)
+        m.add_command(label=('✓ ' if on else '    ') + 'Modern görünüm (ttkbootstrap)', command=self.toggle_modern_ui)
         m.tk_popup(self.winfo_pointerx(), self.winfo_pointery())
 
     def set_theme(self, key):
@@ -2011,6 +2026,13 @@ class App(tk.Tk):
         core.save_settings(self.settings)
         if messagebox.askyesno('Tema', '%s tema bir sonraki açılışta uygulanır.\n\nŞimdi yeniden başlatılsın mı? '
                                '(Kaydedilmemiş belgeler için sorulur.)' % THEME_LABELS[key], parent=self):
+            self.restart()
+
+    def toggle_modern_ui(self):
+        self.settings['modern_ui'] = not self.settings.get('modern_ui', True)
+        core.save_settings(self.settings)
+        if messagebox.askyesno('Görünüm', 'Görünüm değişikliği bir sonraki açılışta uygulanır.\n\nŞimdi yeniden başlatılsın mı?',
+                               parent=self):
             self.restart()
 
     def restart(self):
@@ -3036,34 +3058,16 @@ class App(tk.Tk):
         return self.lexicon_win
 
     def _ai_tab(self, title):
-        f = ttk.Frame(self.ai_nb, padding=(10, 10))
-        self.ai_nb.add(f, text=title)
-        return f
+        """2.16: her AI sekmesi gerektiginde kayar (dar pencerede alttaki alanlar tekerlekle gorunur); icerik sigiyorsa
+        sekmenin tamamini kaplar, genisleyen metin kutulari eskisi gibi calisir."""
+        outer, inner = uitheme.scroll_area(self.ai_nb, PANEL, frame_factory=lambda cv: ttk.Frame(cv, padding=(10, 10)))
+        self.ai_nb.add(outer, text=title)
+        return inner
 
     def _scroll_tab(self, title):
-        """Icerigi panelden uzun olabilen sekme: dikey kaydirma cubugu ve fare tekerlegi."""
-        outer = ttk.Frame(self.ai_nb)
+        """Icerigi panelden uzun olabilen sekme: dikey kaydirma cubugu ve fare tekerlegi (2.16: ortak kaydirma alani)."""
+        outer, inner = uitheme.scroll_area(self.ai_nb, PANEL, padding=10)
         self.ai_nb.add(outer, text=title)
-        cv = tk.Canvas(outer, bg=PANEL, highlightthickness=0, bd=0)
-        sb = ttk.Scrollbar(outer, orient='vertical', command=cv.yview)
-        cv.configure(yscrollcommand=sb.set)
-        sb.pack(side='right', fill='y')
-        cv.pack(side='left', fill='both', expand=True)
-        inner = tk.Frame(cv, bg=PANEL, padx=10, pady=10)
-        win = cv.create_window(0, 0, window=inner, anchor='nw')
-        inner.bind('<Configure>', lambda e: cv.configure(scrollregion=cv.bbox('all')))
-        cv.bind('<Configure>', lambda e: cv.itemconfigure(win, width=e.width))
-
-        def wheel(e):
-            try:
-                w = self.winfo_containing(e.x_root, e.y_root)
-            except (tk.TclError, KeyError):
-                return
-            if w is None or not str(w).startswith(str(cv)) or cv.yview() == (0.0, 1.0):
-                return
-            cv.yview_scroll(-1 if (getattr(e, 'delta', 0) > 0 or getattr(e, 'num', 0) == 4) else 1, 'units')
-        for seq in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
-            self.bind_all(seq, wheel, add='+')
         return inner
 
     def _combo(self, parent, var, values, width=22, readonly=True):
