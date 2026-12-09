@@ -608,7 +608,7 @@ class GuiTests(unittest.TestCase):
         self.app.run_action_key('proofread')
         self.assertTrue(self.pump(lambda: getattr(self.app, 'review_win', None) is not None))
         win = self.app.review_win
-        buttons = [w for w in win.button_bar.winfo_children() if isinstance(w, self.m.tk.Button)]
+        buttons = [w for w in win.button_bar.winfo_children() if w.winfo_class() in ('Button', 'TButton')]
         apply_btn = next(b for b in buttons if b.cget('text').startswith('Uygula'))
         apply_btn.invoke()
         self.assertEqual(d.text.get('1.0', 'end-1c'), 'birinci paragraf\n\n' + 'ikinci paragraf'.upper())
@@ -633,7 +633,7 @@ class GuiTests(unittest.TestCase):
         self.app.run_action_key('continue')
         self.assertTrue(self.pump(lambda: getattr(self.app, 'review_win', None) is not None))
         btn = next(b for b in self.app.review_win.button_bar.winfo_children()
-                   if isinstance(b, self.m.tk.Button) and 'devam' in b.cget('text').lower())
+                   if b.winfo_class() in ('Button', 'TButton') and 'devam' in b.cget('text').lower())
         btn.invoke()
         self.assertEqual(d.text.get('1.0', 'end-1c'), 'Giriş cümlesi. Devam cümlesi.')
         self.app.review_win = None
@@ -641,7 +641,7 @@ class GuiTests(unittest.TestCase):
         self.app.run_translate()
         self.assertTrue(self.pump(lambda: self.app.review_win is not None))
         btn = next(b for b in self.app.review_win.button_bar.winfo_children()
-                   if isinstance(b, self.m.tk.Button) and 'altına' in b.cget('text'))
+                   if b.winfo_class() in ('Button', 'TButton') and 'altına' in b.cget('text'))
         btn.invoke()
         self.assertEqual(d.text.get('1.0', 'end-1c'), 'Giriş cümlesi. Devam cümlesi.\n' + 'Giriş cümlesi. Devam cümlesi.'.upper())
         self.assertEqual(len(d.text.get_blocks()), 2)                             # ceviri ayri paragraf
@@ -831,7 +831,7 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(sent[0], '**kalın** paragraf')                          # Markdown olarak gider
         self.assertTrue(sent[2]['rich'])
         btn = next(b for b in self.app.review_win.button_bar.winfo_children()
-                   if isinstance(b, self.m.tk.Button) and b.cget('text').startswith('Uygula'))
+                   if b.winfo_class() in ('Button', 'TButton') and b.cget('text').startswith('Uygula'))
         btn.invoke()
         self.assertEqual(d.text.get_blocks()[1]['runs'], [R.run('KALIN', b=True), R.run(' PARAGRAF')])
         self.assertEqual(d.text.get_blocks()[0]['style'], 'h2')

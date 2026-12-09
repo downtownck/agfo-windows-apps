@@ -325,6 +325,7 @@ class PdfView(tk.Frame):
             self.set_zoom(self.zoom * (1.1 if e.delta > 0 else 1 / 1.1))
         else:
             self._scroll(-1 * int(e.delta / 120) * 3 if e.delta else 0)
+        return 'break'
 
     def set_zoom(self, z):
         z = max(0.25, min(4.0, z))

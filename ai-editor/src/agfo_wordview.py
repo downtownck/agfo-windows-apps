@@ -37,6 +37,11 @@ class WordView(tk.Frame):
         self.canvas.bind('<Button-1>', self._click)
         self.canvas.bind('<Motion>', self._motion)
         self.canvas.bind('<Control-MouseWheel>', self._ctrl_wheel)
+        # 2.16: rapor disinda (Word belgesi gorunumu) duz tekerlek ortak yonlendiriciyle kaydirir; once hic kaymiyordu.
+        # BRCGS raporunda kendi kayitli tekerlegi (wheel_register) kullanilir, iki kez kaymasin.
+        if not wheel_register:
+            self.canvas._wheel_scroll = self._scroll
+            self.canvas._wheel_units = 3
         for seq, n in (('<Next>', 1), ('<Prior>', -1)):
             self.canvas.bind(seq, lambda e, d=n: self.scroll_to(max(0, min(len(self.tops) - 1, self.current_page() + d))))
         self.canvas.bind('<Control-Button-4>', lambda e: self.set_zoom(self.zoom * 1.1))

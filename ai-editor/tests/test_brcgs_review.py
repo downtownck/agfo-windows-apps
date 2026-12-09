@@ -198,7 +198,7 @@ class ReviewUiTests(unittest.TestCase):
         self.assertEqual([(i[0], i[1]) for i in items], [(1, '3.4.1')])
         v.apply_tr_response()
         win = v.tr_apply_win
-        btn = [w for w in win.winfo_children()[-1].winfo_children() if isinstance(w, self.m.tk.Button)][1]   # Replace
+        btn = [w for w in win.winfo_children()[-1].winfo_children() if w.winfo_class() in ('Button', 'TButton')][1]   # Replace
         btn.invoke()
         self.assertEqual(row['value'], 'The internal audit programme was reviewed.')
         win.destroy()

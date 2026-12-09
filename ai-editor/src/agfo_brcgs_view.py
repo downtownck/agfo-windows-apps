@@ -146,6 +146,11 @@ def install_wheel(root):
     # acilir liste: tekerlek secili degeri degistirmez; kayitli bir alandaysa sayfayi kaydirir
     def combo_wheel(e, delta=None):
         if _scrollable_under(e.widget) is None:
+            try:                                                # 2.16: rapor disindaki alanlarda ortak yonlendirici
+                import agfo_theme
+                agfo_theme.wheel_route(root, e)
+            except Exception:
+                pass
             return 'break'
         on_wheel(e, delta)
         return 'break'
