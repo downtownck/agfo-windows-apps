@@ -624,12 +624,18 @@ class NavBook(tk.Frame):
 
     def _nav_icon(self, text):
         """4.9: renkli menu simgesi (Pillow + ImageTk yoksa simgesiz)."""
+        px = max(16, int(20 * getattr(self.winfo_toplevel(), 'scale', 1.0)))
         try:
             from PIL import ImageTk
-            px = max(16, int(20 * getattr(self.winfo_toplevel(), 'scale', 1.0)))
             im = navicons.render(text, px)
-            return ImageTk.PhotoImage(im, master=self) if im is not None else None
+            if im is not None:
+                return ImageTk.PhotoImage(im, master=self)
         except Exception:                                          # noqa: BLE001  (simge yalniz susleme)
+            pass
+        try:                                                       # Pillow yok: Tk PNG'yi kendisi okur (48 px -> 24 px)
+            pp = navicons.png_path(text)
+            return tk.PhotoImage(file=str(pp), master=self).subsample(2) if pp else None
+        except tk.TclError:
             return None
 
     def _index(self, which):

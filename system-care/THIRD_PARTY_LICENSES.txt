@@ -97,3 +97,7 @@ Czkawka (qarmin) — https://github.com/qarmin/czkawka
 Lisans: MIT. System Care Czkawka'yı kendi paketinde DAĞITMAZ: kullanıcı "Çift dosyalar" sayfasında tarama başlattığında resmi GitHub
 sürümünün komut satırı aracı (12.0.2, SHA-256 sabit) %LOCALAPPDATA%\AGFO\SystemCare\tools\czkawka klasörüne indirilir ve ayrı bir program
 olarak çalıştırılır. Silme işlemini Czkawka yapmaz; seçilen dosyaları System Care Geri Dönüşüm Kutusu'na taşır.
+
+Noto Color Emoji (Google) — https://github.com/googlefonts/noto-emoji
+Sol menü simgeleri (assets/navicons/*.png) Noto Color Emoji gliflerinden çizilmiştir. Lisans: emoji görselleri Apache-2.0,
+yazı tipi SIL Open Font License 1.1. Copyright 2013-2017 Google Inc.

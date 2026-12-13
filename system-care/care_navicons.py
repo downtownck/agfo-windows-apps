@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """AGFO System Care - 4.9 sol menu icin renkli simgeler.
 
-Windows'ta Segoe UI Emoji (renkli, COLR) yazitipinden Pillow ile cizilir; yazitipi ya da Pillow yoksa sayfanin rengiyle
-yuvarlak koseli bir rozet ve bas harf kullanilir. tkinter gerektirmez (PhotoImage'a ceviren kisim sc_base'dedir).
+Simgeler assets/navicons/*.png dosyalaridir (48 px): Noto Color Emoji (Google, Apache-2.0) gliflerinden paket hazirlanirken
+cizilmistir; boylece her bilgisayarda ayni renkli gorunur (Windows'un renkli emoji yazitipi Pillow ile her surumde cizilemiyor).
+PNG yoksa emoji yazitipinden, o da olmazsa sayfanin rengiyle yuvarlak koseli rozet ve bas harf kullanilir. tkinter gerektirmez.
 """
 import os
 import pathlib
@@ -25,6 +26,14 @@ ICONS = {
     'Kol / Gamepad': ('\U0001F3AE', '#db2777'),
 }
 DEFAULT = ('\u2B50', '#64748b')
+ASSET_DIR = pathlib.Path(__file__).resolve().parent / 'assets' / 'navicons'
+FILES = {'Genel bakış': 'genel-bakis', 'Motorlar': 'motorlar', 'Temizlik': 'temizlik', 'Bloatware': 'bloatware', 'Dosya düzeni': 'dosya-duzeni', 'Çift dosyalar': 'cift-dosyalar', 'İnce ayarlar': 'ince-ayarlar', 'Windows özellikleri': 'windows-ozellikleri', 'Çalışan uygulamalar': 'calisan-uygulamalar', 'Servisler': 'servisler', 'Başlangıç': 'baslangic', 'Bakım ve sağlık': 'bakim-ve-saglik', 'Zamanlanmış bakım': 'zamanlanmis-bakim', 'Güç ve performans': 'guc-ve-performans', 'Programlar': 'programlar', 'Uygulama güncellemeleri': 'uygulama-guncellemeleri', 'Uygulama kur': 'uygulama-kur', 'İnternet hızı': 'internet-hizi', 'DNS yönetimi': 'dns-yonetimi', 'VPN': 'vpn', 'Ağ tarayıcı': 'ag-tarayici', 'Ağ testleri': 'ag-testleri', 'SSH sunucularım': 'ssh-sunucularim', 'SSH oturumları': 'ssh-oturumlari', 'Sistem özeti': 'sistem-ozeti', 'Aygıt yöneticisi': 'aygit-yoneticisi', 'Disk sağlığı': 'disk-sagligi', 'Sürücüler': 'suruculer', 'Sürücü deposu': 'surucu-deposu', 'Üretici desteği': 'uretici-destegi', 'NVIDIA': 'nvidia', 'AMD': 'amd', 'Aygıt temizliği': 'aygit-temizligi', 'Kol / Gamepad': 'kol-gamepad'}
+
+
+def png_path(title):
+    """Sayfanin hazir simge dosyasi (yoksa varsayilan yildiz; o da yoksa None)."""
+    p = ASSET_DIR / (FILES.get((title or '').strip(), 'default') + '.png')
+    return p if p.is_file() else None
 EMOJI_FONTS = ('seguiemj.ttf',)
 
 
@@ -64,12 +73,18 @@ def _badge(Image, ImageDraw, ImageFont, title, color, px):
     return img.resize((px, px), Image.LANCZOS)
 
 
-def render(title, px=20, font_path=None):
-    """PIL RGBA gorseli (Pillow yoksa None). font_path=False: emoji denenmez (testler)."""
+def render(title, px=20, font_path=None, use_png=True):
+    """PIL RGBA gorseli (Pillow yoksa None). Once hazir PNG; font_path=False: emoji denenmez (testler)."""
     try:
         from PIL import Image, ImageDraw, ImageFont
     except ImportError:
         return None
+    pp = png_path(title) if use_png else None
+    if pp:
+        try:
+            return Image.open(pp).convert('RGBA').resize((px, px), Image.LANCZOS)
+        except OSError:
+            pass
     emoji, color = icon_for(title)
     fp = emoji_font_path() if font_path is None else font_path
     if fp:

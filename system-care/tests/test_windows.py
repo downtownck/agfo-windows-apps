@@ -128,7 +128,7 @@ try:
         (_dd / _n).write_bytes(_blob)
     (_dd / 'a/tek.bin').write_bytes(os.urandom(300 * 1024))
     _oj = _dd / 'sonuc.json'
-    _r9 = subprocess.run(_dp.cmd(_cz, [str(_dd)], 100 * 1024, _oj), capture_output=True, text=True, timeout=300)
+    _r9 = subprocess.run(_dp.cmd(_cz, [str(_dd)], 100 * 1024, _oj), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300)
     _g9 = _dp.parse_json(_oj.read_text(encoding='utf-8')) if _oj.is_file() else []
     check('dupes.czkawka_real', _r9.returncode == 0 and len(_g9) == 1 and len(_g9[0]['files']) == 3 and _g9[0]['wasted'] == 2 * 300 * 1024,
           (_r9.returncode, _g9, _r9.stdout[-500:], _r9.stderr[-500:]))
@@ -136,7 +136,7 @@ except Exception as _e:                                            # noqa: BLE00
     check('dupes.czkawka_real', False, repr(_e))
 _im9 = _ni.render('Temizlik', 32)
 _cols9 = len({px[:3] for px in _im9.getdata() if px[3] > 200}) if _im9 is not None else 0
-check('navicons.emoji_color', _ni.emoji_font_path() and _im9 is not None and _cols9 > 12, (_ni.emoji_font_path(), _cols9))
+check('navicons.color_png', _ni.png_path('Temizlik') is not None and _cols9 > 12, _cols9)
 
 # 4.6: ViVeTool — gercek indirme (sabit SHA-256), sorgu, yedek + ac + sorgula + sifirla (CI sanal makinesi; zararsiz deneme ID'si)
 import care_vive as _vv  # noqa: E402

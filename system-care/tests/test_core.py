@@ -1680,6 +1680,8 @@ def power_sched_dupes_icons():
         assert im.size == (20, 20) and im.mode == 'RGBA'
     assert ni.icon_for('Yok')[0] == ni.DEFAULT[0] and all(len(v) == 2 for v in ni.ICONS.values())
     assert 'Çift dosyalar' in ni.ICONS and 'Güç ve performans' in ni.ICONS and 'Zamanlanmış bakım' in ni.ICONS
+    assert set(ni.FILES) == set(ni.ICONS) and all(ni.png_path(t) for t in ni.ICONS) and ni.png_path('yok').name == 'default.png'
+    assert len(set(ni.FILES.values())) == len(ni.FILES)
 
 
 @test

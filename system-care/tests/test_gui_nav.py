@@ -888,7 +888,7 @@ app.start = _real9
 # CMX Flex temalari ve renkli menu simgeleri
 check('theme.cmx', {'agfo-cmx-flex', 'agfo-cmx-bordo'} <= set(theme.theme_keys()))
 _ico = [p.get('img') for p in app.tabs.pages]
-check('nav.icons', all(_ico) and len(_ico) == 34, sum(1 for i in _ico if i))
+check('nav.icons', all(_ico) and len(_ico) == 34, sum(1 for i in _ico if i))   # PNG: Pillow olmasa da Tk okur
 _cur9 = m.THEME_KEY
 app.apply_theme('agfo-cmx-bordo'); pump(0.2); shot('cmx-bordo')
 app.apply_theme('agfo-cmx-flex'); pump(0.2); shot('cmx-flex')

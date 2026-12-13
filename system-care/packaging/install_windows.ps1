@@ -45,6 +45,8 @@ Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" 
  Where-Object { $_.CommandLine -and $_.CommandLine -like '*AGFO System Care\app.pyw*' } |
  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Path (Join-Path $dest 'assets') -Force | Out-Null
+# 4.9: renkli menu simgeleri (klasor olarak)
+if(Test-Path -LiteralPath (Join-Path $root 'assets\navicons')) { Copy-Item -LiteralPath (Join-Path $root 'assets\navicons') -Destination (Join-Path $dest 'assets') -Recurse -Force }
 foreach($file in $files){
  $target=Join-Path $dest $file
  Copy-Item -LiteralPath (Join-Path $root $file) -Destination $target -Force
