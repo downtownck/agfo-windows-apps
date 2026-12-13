@@ -94,7 +94,8 @@ def render(title, px=20, font_path=None, use_png=True):
             img = Image.new('RGBA', (big * 2, big * 2), (0, 0, 0, 0))
             ImageDraw.Draw(img).text((big // 3, big // 3), emoji, font=font, embedded_color=True)
             bbox = img.getbbox()
-            if bbox:
+            solid = sum(1 for px in img.getdata() if px[3] > 200)
+            if bbox and solid > 0.05 * (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]):   # yazitipi bos / tek renk cizdiyse rozet
                 img = img.crop(bbox)
                 w, h = img.size
                 side = max(w, h)

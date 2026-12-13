@@ -134,9 +134,13 @@ try:
           (_r9.returncode, _g9, _r9.stdout[-500:], _r9.stderr[-500:]))
 except Exception as _e:                                            # noqa: BLE001
     check('dupes.czkawka_real', False, repr(_e))
-_im9 = _ni.render('Temizlik', 32)
-_cols9 = len({px[:3] for px in _im9.getdata() if px[3] > 200}) if _im9 is not None else 0
-check('navicons.color_png', _ni.png_path('Temizlik') is not None and _cols9 > 12, _cols9)
+import struct as _st9  # noqa: E402
+_bad9 = []
+for _t in _ni.ICONS:
+    _b = _ni.png_path(_t).read_bytes() if _ni.png_path(_t) else b''
+    if not (_b[:8] == b'\x89PNG\r\n\x1a\n' and _st9.unpack('>II', _b[16:24]) == (48, 48)):
+        _bad9.append(_t)
+check('navicons.png_files', not _bad9, _bad9)   # Pillow bu CI ortaminda yok; renkli cizim Linux GUI testinde denetlenir
 
 # 4.6: ViVeTool — gercek indirme (sabit SHA-256), sorgu, yedek + ac + sorgula + sifirla (CI sanal makinesi; zararsiz deneme ID'si)
 import care_vive as _vv  # noqa: E402
