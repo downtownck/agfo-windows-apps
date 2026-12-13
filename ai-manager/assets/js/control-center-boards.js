@@ -57,9 +57,9 @@
 
             var picks = d.picks || {};
             var tiles = [
-                ['value', 'En iyi değer', 'Kalite eşiğini geçenler içinde dolar başına en çok kalite'],
-                ['quality', 'En kaliteli', 'En yüksek puan; eşitlikte daha ucuz olan'],
-                ['cheapest', 'En ucuz', 'Kalite eşiğini geçen en düşük maliyet']
+                ['value', 'En iyi değer', 'Fayda eşiğini geçenler içinde dolar başına en çok fayda'],
+                ['quality', 'En yüksek fayda', 'En yüksek puan; eşitlikte daha ucuz olan'],
+                ['cheapest', 'En ucuz', 'Fayda eşiğini geçen en düşük maliyet']
             ];
             $('#ax-tr-picks').html(tiles.map(function (t) {
                 var r = picks[t[0]];
@@ -68,7 +68,7 @@
                 return '<div class="ax-pick" title="' + esc(t[2]) + '">' +
                     '<span class="ax-pick-label">' + esc(t[1]) + '</span>' +
                     '<strong class="ax-pick-model">' + esc(r.id) + '</strong>' +
-                    '<span class="ax-pick-meta">' + esc(r.provider_label) + ' · kalite ' + esc(r.quality) + ' · ' + money(r.cost_1k_words) + ' / 1.000 kelime</span>' +
+                    '<span class="ax-pick-meta">' + esc(r.provider_label) + ' · ' + esc(r.quality==null?'—':(r.quality/10).toFixed(1).replace('.',',')+' · '+r.quality_key) + ' · ' + money(r.cost_1k_words) + ' / 1.000 kelime</span>' +
                     (isCur ? '<span class="ax-badge is-ok">Kullanılıyor</span>'
                         : '<button type="button" class="ax-btn ax-tr-use" data-provider="' + esc(r.provider) + '" data-model="' + esc(r.id) + '">Çeviri için kullan</button>') +
                     '</div>';
@@ -89,7 +89,7 @@
                     if (r.reasoning) flags += '<span class="ax-badge is-auto" title="Gizli düşünme tokenları maliyete eklendi">Reasoning</span>';
                     return '<tr class="' + (r.eligible ? '' : 'is-muted') + (isCur ? ' is-current' : '') + '">' +
                         '<td><div class="ax-cell-model">' + esc(r.id) + flags + '</div><div class="ax-cell-sub">' + esc(r.provider_label) + '</div></td>' +
-                        '<td class="is-num" title="' + esc(r.quality_source === 'benchmark' ? 'Benchmark: ' + r.quality_key : 'Benchmark yok; AGFO puanından tahmin') + '"><span class="ax-tier">' + esc(r.tier) + ' <b>' + esc(r.quality) + '</b>' + (r.quality_source === 'benchmark' ? '' : '<sup class="ax-est">≈</sup>') + '</span></td>' +
+                        '<td class="is-num" title="' + esc(r.quality_key||'Oy bekliyor') + '"><span class="ax-tier">' + esc(r.tier) + ' <b>' + esc(r.quality==null?'—':(r.quality/10).toFixed(1).replace('.',',')+' · '+r.quality_key) + '</b>' + '' + '</span></td>' +
                         '<td class="is-num" title="' + esc(r.price_source || 'Fiyat bilinmiyor') + '">' + (r.in !== null ? money(r.in, 2) + ' · ' + money(r.out, 2) : '<span class="ax-muted">—</span>') + '</td>' +
                         '<td class="is-num"><strong>' + money(r.cost_1k_words) + '</strong></td>' +
                         '<td><div class="ax-meter" title="' + esc(r.value !== null ? 'Değer: ' + r.value : 'Fiyat yok') + '"><i style="width:' + bar + '%"></i></div></td>' +
@@ -97,7 +97,7 @@
                             : '<button type="button" class="ax-link ax-tr-use" data-provider="' + esc(r.provider) + '" data-model="' + esc(r.id) + '">Kullan</button>') + '</td>' +
                         '</tr>';
                 }).join('');
-                $('#ax-tr-table').html('<table class="ax-board"><thead><tr><th>Model</th><th class="is-num">Kalite</th><th class="is-num">$/1M girdi · çıktı</th><th class="is-num">≈ 1.000 kelime</th><th>Değer</th><th></th></tr></thead><tbody>' + body + '</tbody></table>');
+                $('#ax-tr-table').html('<table class="ax-board"><thead><tr><th>Model</th><th class="is-num">Fayda / 10</th><th class="is-num">$/1M girdi · çıktı</th><th class="is-num">≈ 1.000 kelime</th><th>Değer</th><th></th></tr></thead><tbody>' + body + '</tbody></table>');
             }
 
             var a = d.assumptions || {};
@@ -111,7 +111,7 @@
             $('#ax-tr-note').text(
                 (d.eligible || 0) + ' model eşiği geçti, ' + (d.total || 0) + ' model incelendi. ' +
                 'Maliyet, 1.000 kelimelik bir metin için yaklaşık ' + (a.input_tokens || 1700) + ' girdi ve ' + (a.output_tokens || 1900) + ' çıktı tokenı varsayar; reasoning modellerinde çıktı ×' + (a.reasoning_overhead || 1.4) + ' alınır. ' +
-                'Kalite, eklentinin benchmark tablosundan (LMSYS, OpenLLM, Artificial Analysis) gelir; çeviriye özel bir ölçüm değildir. ≈ işaretli modellerin benchmark kaydı yok, puanı tahminidir. Değer = 60 üzerindeki kalite puanı ÷ maliyet. ' +
+                'Fayda genel kullanıcı değerlendirmesidir. Çeviriye özel ölçüm yapılmaz. Değer, puanın maliyete oranına göre sıralanır. ' +
                 'Fiyatı görünmeyen modeller için Modeller sekmesinde “Güncelle”ye basın; OpenRouter fiyatları oradan gelir. ' +
                 'Seçilen model eklentilere agfo_get_translation_config() ile verilir.'
             );
@@ -194,7 +194,7 @@
                     '</tr>';
             }).join('');
             $('#ax-img-table').html(rows.length
-                ? '<table class="ax-board"><thead><tr><th>Model</th><th>Kalite</th><th>Güçlü yanlar</th><th class="is-num">$ / görsel</th><th class="is-num">Prompt sınırı</th><th></th></tr></thead><tbody>' + body + '</tbody></table>'
+                ? '<table class="ax-board"><thead><tr><th>Model</th><th>Fayda / 10</th><th>Güçlü yanlar</th><th class="is-num">$ / görsel</th><th class="is-num">Prompt sınırı</th><th></th></tr></thead><tbody>' + body + '</tbody></table>'
                 : '<div class="ax-guard-empty">Görsel modeli bulunamadı.</div>');
         },
 

@@ -867,7 +867,6 @@ private static function get_models_for_provider(string $provider, array $args = 
     $all_data     = agfo_read_data_json();
     $all_models   = isset($all_data['models'])       && is_array($all_data['models'])       ? $all_data['models']       : [];
     $context_tags = isset($all_data['context_tags']) && is_array($all_data['context_tags']) ? $all_data['context_tags'] : [];
-    $rankings     = isset($all_data['rankings'])     && is_array($all_data['rankings'])     ? $all_data['rankings']     : [];
     $blacklist    = isset($all_data['blacklist'])     && is_array($all_data['blacklist'])    ? $all_data['blacklist']    : [];
 
     $models = get_option("agfo_models_{$provider}", []);
@@ -875,7 +874,6 @@ private static function get_models_for_provider(string $provider, array $args = 
     if (!is_array($models)) return [];
 
     $provider_contexts  = isset($context_tags[$provider]) && is_array($context_tags[$provider]) ? $context_tags[$provider] : [];
-    $provider_rankings  = isset($rankings[$provider])     && is_array($rankings[$provider])     ? $rankings[$provider]     : [];
     $provider_blacklist = isset($blacklist[$provider])    && is_array($blacklist[$provider])     ? $blacklist[$provider]    : [];
     $blacklist_lower    = array_map('strtolower', $provider_blacklist);
     // CHANGED 16.7.0: Dropdown etiketine islevsel bilgi (fiyat/hiz) icin Model Intelligence
@@ -893,42 +891,14 @@ private static function get_models_for_provider(string $provider, array $args = 
         if ($id === '') continue;
         if (in_array(strtolower($id), $blacklist_lower, true)) continue;
 
-        $rank_score  = 50;
-        $tier        = 'D';
-        $input_price = null;
-        $price_label = '';
-        $fp          = null;
-        $reasons     = [];
-
-        if (isset($provider_rankings[$id]) && is_array($provider_rankings[$id])) {
-            $r          = $provider_rankings[$id];
-            $rank_score = isset($r['score'])       ? (int)$r['score']         : 50;
-            $tier       = isset($r['tier'])        ? (string)$r['tier']       : 'D';
-            $input_price= isset($r['input_price']) ? (float)$r['input_price'] : null;
-            $price_label= isset($r['price_label']) ? (string)$r['price_label']: '';
-            $fp         = isset($r['fp'])          ? (int)$r['fp']            : null;
-            $reasons    = isset($r['reasons'])     && is_array($r['reasons'])  ? $r['reasons'] : [];
-        } elseif (function_exists('agfo_rank_model')) {
-            $rank_score = (int)agfo_rank_model($provider, $id);
-            $tier       = function_exists('agfo_model_tier_from_score')
-                ? agfo_model_tier_from_score($rank_score)
-                : 'D';
-        }
-
-        // NEW 17.20.0 / CHANGED 17.21.0: router ve Fusion buket modelleri en ustte, gizlenmez.
-        $router    = function_exists('agfo_router_model_info') ? agfo_router_model_info($provider, $id) : null;
-        $is_router = (null !== $router);
-        if ($is_router) {
-            $rank_score = (int) $router['score'];
-            $tier       = 'S';
-            if (!empty($router['free'])) {
-                $input_price = 0.0;
-                $price_label = 'Free';
-            }
-        }
-
-        // ── 70 ALTI GİZLE ──
-        if ($rank_score < 70) continue;
+        $metrics=AGFO_AIM_Metrics::details($provider,$id);
+        $router=function_exists('agfo_router_model_info') ? agfo_router_model_info($provider,$id) : null;
+        $is_router=$router!==null;
+        $rank_score=$metrics['rank_score'];
+        $tier=$metrics['tier'];
+        $price_label=$metrics['price_label'];
+        $fp=$metrics['fp_score'];
+        $reasons=$metrics['benchmark_source'] ? [$metrics['benchmark_source'],$metrics['benchmark_date']] : [];
 
         $capabilities = function_exists('agfo_get_model_capabilities')
             ? agfo_get_model_capabilities($provider, $id)
@@ -939,33 +909,25 @@ private static function get_models_for_provider(string $provider, array $args = 
 
         $context = self::resolve_model_context($provider, $id, $provider_contexts);
 
-        // CHANGED 16.7.0: Intelligence satirindan islevsel alanlar (varsa) dropdown'a tasinir.
-        $intel       = isset($intel_store[$id]) && is_array($intel_store[$id]) ? $intel_store[$id] : [];
-        $speed_score = isset($intel['speed_score']) && is_numeric($intel['speed_score']) ? (int) $intel['speed_score'] : null;
-        $in_price    = isset($intel['input_price_per_1m'])  && is_numeric($intel['input_price_per_1m'])  ? (float) $intel['input_price_per_1m']  : null;
-        $out_price   = isset($intel['output_price_per_1m']) && is_numeric($intel['output_price_per_1m']) ? (float) $intel['output_price_per_1m'] : null;
-
-        // NEW 17.1.0: fall back to provider-API / ranking prices when intelligence has none.
-        if (($in_price === null || $out_price === null) && class_exists('AGFO_AIM_Model_Catalog')) {
-            $tp = AGFO_AIM_Model_Catalog::token_price($provider, $id);
-            if ($tp['in'] !== null) {
-                $in_price  = $in_price  ?? $tp['in'];
-                $out_price = $out_price ?? $tp['out'];
-            }
-        }
-
-        if ($is_router && !empty($router['free'])) {
-            $in_price  = 0.0;
-            $out_price = 0.0;
-        }
+        $in_price=$input_price=$metrics['input_price_per_1m'];
+        $out_price=$metrics['output_price_per_1m'];
+        $speed_score=null;
+        $duration=$metrics['local_check']['ms']??null;
+        $ctx=AGFO_AIM_Metrics::meta($provider,$id)['context']??0;
+        if($ctx>0) $context=$ctx>=1000000?'1m':($ctx>=200000?'200k':($ctx>=100000?'100k':($ctx>=64000?'64k':($ctx>=32000?'32k':($ctx>=16000?'16k':'8k')))));
 
         $normalized[] = array_merge([
-            'pinned'      => $is_router ? (int) $router['score'] : 0, // NEW 17.20.0
+            'pinned'      => (int)$is_router, // NEW 17.20.0
             'router_label'=> $is_router ? (string) $router['label'] : '', // NEW 17.21.0
             'id'          => $id,
             'name'        => $id,
             'context'     => $context,
             'rank_score'  => $rank_score,
+            'arena_pct'=>$metrics['arena_pct'], 'context_tokens'=>$ctx,
+            'duration_ms' => $duration,
+            'price_source'=> $metrics['price_source'],
+            'benchmark_source'=>$metrics['benchmark_source'],
+            'benchmark_date'=>$metrics['benchmark_date'],
             'tier'        => $tier,
             'input_price' => $input_price,
             'price_label' => $price_label,
@@ -981,8 +943,8 @@ private static function get_models_for_provider(string $provider, array $args = 
         $pa = (int)($a['pinned'] ?? 0);
         $pb = (int)($b['pinned'] ?? 0);
         if ($pa !== $pb) return $pb <=> $pa;
-        $sa = (int)($a['rank_score'] ?? 0);
-        $sb = (int)($b['rank_score'] ?? 0);
+        $sa = (float)($a['rank_score'] ?? -1);
+        $sb = (float)($b['rank_score'] ?? -1);
         return $sa === $sb ? strcmp($a['id'], $b['id']) : $sb <=> $sa;
     });
 
@@ -991,6 +953,7 @@ private static function get_models_for_provider(string $provider, array $args = 
         $normalized = AGFO_AIM_Model_Catalog::annotate_recency($provider, $normalized);
     }
 
+    if(class_exists('AGFO_AIM_User_Value') && current_user_can('manage_options')) $normalized=AGFO_AIM_User_Value::annotate($provider,$normalized);
     return $normalized;
 }
 

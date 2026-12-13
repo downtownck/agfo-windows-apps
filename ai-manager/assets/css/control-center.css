@@ -673,3 +673,21 @@
     #agfo-switcher-modal .ax-list-tools .ax-btn-text { display: none; }
     #agfo-switcher-modal .ax-list-tools .ax-bar-actions .ax-btn { padding: 0 10px; }
 }
+#agfo-switcher-modal #agfo-value-bar{display:flex;align-items:center;gap:10px;background:#f0f7f6;padding:10px 20px;font-size:12px;color:#164e49;flex-wrap:wrap}
+#agfo-value-bar>div{flex:1;min-width:150px;overflow-wrap:anywhere}
+#agfo-value-bar small,#agfo-switcher-modal .ax-col-score small{display:block;color:#536477;font-size:11px;line-height:1.3;margin-top:2px}
+#agfo-switcher-modal #agfo-v-save{background:#126356;color:#fff;border:0}
+#agfo-switcher-modal .ax-col-score .ax-value-estimate{color:#97570d}
+#agfo-switcher-modal .ax-col-score .ax-value-local{color:#126356}
+#agfo-switcher-modal .ax-col-score b{font-size:14px;font-variant-numeric:tabular-nums}
+#agfo-switcher-modal .ax-row{min-height:49px}
+#agfo-switcher-modal .ax-row,#agfo-switcher-modal .ax-cols{grid-template-columns:22px minmax(0,1fr) 85px 115px 64px 98px 136px}
+@media(max-width:980px){#agfo-switcher-modal .ax-row,#agfo-switcher-modal .ax-cols{grid-template-columns:22px minmax(0,1fr) 84px 96px 116px}}
+@media(max-width:760px){#agfo-switcher-modal .ax-row,#agfo-switcher-modal .ax-cols{grid-template-columns:18px minmax(0,1fr) 88px}#agfo-switcher-modal .ax-col-score{display:block}#agfo-switcher-modal .ax-row .ax-badges,#agfo-switcher-modal .ax-cols>span:last-child{display:none}#agfo-switcher-modal #agfo-value-bar{padding:6px 12px;gap:5px}#agfo-value-bar>div{flex-basis:100%}}
+#agfo-switcher-modal #agfo-list-view{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 20px;color:#536477;font-size:11px}
+#agfo-list-view a{margin-left:auto}
+#agfo-switcher-modal .ax-col-speed small{display:block;color:#536477;font-size:11px}
+#agfo-switcher-modal .ax-row .ax-col-speed{display:block;line-height:1.4}
+#agfo-switcher-modal .ax-row .ax-badges{flex-wrap:wrap}
+@media(min-width:981px){#agfo-switcher-modal .ax-row,#agfo-switcher-modal .ax-cols{grid-template-columns:19px minmax(0,1fr) 82px 106px 87px 78px 132px}}
+@media(max-width:980px){#agfo-switcher-modal .ax-row .ax-col-speed{display:none}}

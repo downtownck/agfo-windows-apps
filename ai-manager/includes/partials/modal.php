@@ -127,7 +127,7 @@ $contexts = [
                 <button type="button" class="agfo-modal-tab" id="agfo-tab-btn-translate" role="tab" aria-selected="false" aria-controls="agfo-tab-translate" data-agfo-tab="translate">Çeviri</button>
                 <button type="button" class="agfo-modal-tab" id="agfo-tab-btn-image" role="tab" aria-selected="false" aria-controls="agfo-tab-image" data-agfo-tab="image">Görsel üretimi</button>
                 <button type="button" class="agfo-modal-tab" id="agfo-tab-btn-speed" role="tab" aria-selected="false" aria-controls="agfo-tab-speed" data-agfo-tab="speed">Hız ve uyum</button>
-                <button type="button" class="agfo-modal-tab" id="agfo-tab-btn-benchmark" role="tab" aria-selected="false" aria-controls="agfo-tab-benchmark" data-agfo-tab="benchmark">Benchmark</button>
+                <button type="button" class="agfo-modal-tab" id="agfo-tab-btn-benchmark" role="tab" aria-selected="false" aria-controls="agfo-tab-benchmark" data-agfo-tab="benchmark">Teknik testler</button>
                 <button type="button" class="agfo-modal-tab" id="agfo-tab-btn-saved" role="tab" aria-selected="false" aria-controls="agfo-tab-saved" data-agfo-tab="saved">Kayıtlı modeller</button>
                 <button type="button" class="agfo-modal-tab" id="agfo-tab-btn-settings" role="tab" aria-selected="false" aria-controls="agfo-tab-settings" data-agfo-tab="settings">Ayarlar ve koruma</button>
             </div>
@@ -143,7 +143,7 @@ $contexts = [
                             <span class="ax-field-label">Sırala</span>
                             <select id="qs-model-sort" aria-label="Model sıralaması">
                                 <option value="newest">En yeni</option>
-                                <option value="score">Puan</option>
+                                <option value="score">Puan</option><option value="arena">Arena sırası (tam liste)</option>
                                 <option value="price">Fiyat (ucuzdan)</option>
                                 <option value="name">Ad</option>
                             </select>
@@ -165,14 +165,21 @@ $contexts = [
                         </div>
                     </div>
 
+                    <div id="agfo-value-bar">
+                        <div><strong id="agfo-v-name">Model seçin</strong><small id="agfo-v-note" aria-live="polite"></small></div>
+                        <label for="agfo-v-input">İşinize ne kadar yaradı?</label>
+                        <select id="agfo-v-input"><option value="">Oy ver</option><?php for($v=10;$v>=1;$v--) echo '<option value="'.$v.'">'.$v.' / 10</option>'; ?><option value="remove">Oyumu kaldır</option></select>
+                        <button type="button" id="agfo-v-save" class="ax-btn">Oyu kaydet</button>
+                    </div>
+                    <div id="agfo-list-view"><label><input type="checkbox" id="agfo-all-variants"> Tüm sürümleri göster</label><span id="agfo-fold-count"></span><a href="https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset" target="_blank" rel="noopener">Arena<?php if (is_callable(['AGFO_AIM_Arena_Votes','data'])) { $arena_date=AGFO_AIM_Arena_Votes::data()['date']??''; if ($arena_date) echo ' · '.esc_html($arena_date); } ?></a></div>
                     <div class="ax-cols" aria-hidden="true">
                         <span></span>
                         <span>Model</span>
                         <span class="ax-col-ctx">Bağlam</span>
                         <span class="ax-col-price is-num">$/1M girdi · çıktı</span>
-                        <span class="ax-col-speed">Hız</span>
-                        <span class="ax-col-score is-num">Puan</span>
-                        <span>Durum</span>
+                        <span class="ax-col-speed">Arena oyu</span>
+                        <span class="ax-col-score is-num">Puan / 10</span>
+                        <span>Sınıf</span>
                     </div>
 
                     <ul id="qs-model-list" role="listbox" tabindex="0" aria-label="Modeller">
@@ -188,16 +195,16 @@ $contexts = [
                     <div class="agfo-tab-intro">
                         <div>
                             <h4>Çeviri için en iyi modeller</h4>
-                            <p>Anahtarı tanımlı tüm sağlayıcılarda, kalite eşiğini geçen chat modelleri 1.000 kelimelik çevirinin tahmini maliyetine göre sıralanır.</p>
+                            <p>Anahtarı tanımlı tüm sağlayıcılarda, fayda eşiğini geçen chat modelleri 1.000 kelimelik çevirinin tahmini maliyetine göre sıralanır.</p>
                         </div>
                         <div class="ax-current" id="ax-tr-current">Çeviri modeli: varsayılan chat modeli</div>
                     </div>
                     <div class="ax-board-tools">
-                        <div class="ax-seg" role="radiogroup" aria-label="Kalite eşiği">
-                            <span class="ax-field-label">En düşük kalite</span>
-                            <label><input type="radio" name="ax-tr-min" value="80"><span>80</span></label>
-                            <label><input type="radio" name="ax-tr-min" value="85" checked><span>85</span></label>
-                            <label><input type="radio" name="ax-tr-min" value="90"><span>90</span></label>
+                        <div class="ax-seg" role="radiogroup" aria-label="Fayda eşiği">
+                            <span class="ax-field-label">En düşük fayda / 10</span>
+                            <label><input type="radio" name="ax-tr-min" value="80"><span>8</span></label>
+                            <label><input type="radio" name="ax-tr-min" value="85" checked><span>8,5</span></label>
+                            <label><input type="radio" name="ax-tr-min" value="90"><span>9</span></label>
                         </div>
                         <label class="ax-field">
                             <span class="ax-field-label">Kapsam</span>
@@ -233,12 +240,12 @@ $contexts = [
                         </div>
                     </div>
                     <div class="agfo-tab-stat-grid">
-                        <div class="agfo-tab-stat"><div id="speed-ultra" class="agfo-sn">0</div><div class="agfo-sl">Çok hızlı</div><div class="ax-stat-bar"><i data-bar="speed-ultra" style="background:#17845a"></i></div></div>
-                        <div class="agfo-tab-stat"><div id="speed-fast" class="agfo-sn">0</div><div class="agfo-sl">Dengeli</div><div class="ax-stat-bar"><i data-bar="speed-fast" style="background:#2e4bd8"></i></div></div>
+                        <div class="agfo-tab-stat"><div id="speed-ultra" class="agfo-sn">0</div><div class="agfo-sl">Süre ölçüldü</div><div class="ax-stat-bar"><i data-bar="speed-ultra" style="background:#17845a"></i></div></div>
+                        <div class="agfo-tab-stat"><div id="speed-fast" class="agfo-sn">0</div><div class="agfo-sl">Süre ölçülmedi</div><div class="ax-stat-bar"><i data-bar="speed-fast" style="background:#2e4bd8"></i></div></div>
                         <div class="agfo-tab-stat"><div id="speed-blacklist" class="agfo-sn">0</div><div class="agfo-sl">Kullanılamaz</div><div class="ax-stat-bar"><i data-bar="speed-blacklist" style="background:#b42318"></i></div></div>
                         <div class="agfo-tab-stat"><div id="speed-total" class="agfo-sn">0</div><div class="agfo-sl">Toplam</div><div class="ax-stat-bar"><i data-bar="speed-total" style="background:#7c8494;width:100%"></i></div></div>
                     </div>
-                    <p class="agfo-tab-note">Hız, Model Intelligence ölçümü (<code>speed_score</code>) varsa ondan; yoksa model adındaki mini, flash, turbo gibi işaretlerden çıkarılır. “Kullanılamaz”, sağlayıcının erişim vermediği veya chat yapamayan modellerdir. Responses köprüsüyle çalışan modeller bu sayıya girmez.</p>
+                    <p class="agfo-tab-note">Süreler Model Intelligence testlerinden gelir. “Kullanılamaz”, sağlayıcının erişim vermediği veya chat yapamayan modellerdir. Responses köprüsüyle çalışan modeller bu sayıya girmez.</p>
                 </section>
 
                 <section class="agfo-tab-panel" id="agfo-tab-benchmark" role="tabpanel" aria-labelledby="agfo-tab-btn-benchmark" data-agfo-panel="benchmark" hidden>

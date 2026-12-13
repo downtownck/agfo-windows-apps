@@ -2,10 +2,40 @@
 
 AGFO ekosisteminin merkezi AI sağlayıcı, model, yetenek, iş kuyruğu, medya ve maliyet yönetim katmanıdır.
 
-**Version:** 17.24.0  
+**Version:** 17.28.1  
 **Requires WordPress:** 6.0+  
 **Requires PHP:** 7.4+
 
+
+## 17.28.1
+
+Güncelleme sırasında eski PHP sınıflarıyla yeni yönetim şablonu birlikte çalıştığında Arena sınıfının yokluğu fatal hataya yol açmaz. Güncelleme sayfasında model seçici yüklenmez.
+
+https://artificialwatch.com/data/bench-index.json (CC BY 4.0, normalize edilmiş adlar ve yüzdelikler), https://models.dev/api.json. OpenRouter için yalnızca kendi kayıtlı anahtarı kullanılır. Tekli test seçilen sağlayıcıya yapay bir görev gönderir ve ücret doğurabilir.
+
+## 17.28.0
+
+AGFO oyları ve Arena sırası ayrı gösterilir. Genel liste, tüm modeller ve arama seçenekleri. Arena kaynağı https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset (CC BY 4.0, text_style_control, overall). Sürüm adları eşleştirilir. Varsayılan varyant yoksa en çok oy alan ayar gösterilir. AGFO oyları önceliklidir. Diğer puanlar Tercih (ArtificialWatch Arena yüzdeliği) veya Arena (tam liste) göreli endeksidir. Önceki doğrudan puana +0,1 eklenir. Aynı seri yoksa aynı sınıfta önceki model seçilir. 1 üst, 2 dengeli, 3 ekonomik. Bilinmeyen yeni adlarda en yakın fiyatlı sınıf yaklaşık olarak işaretlenir.
+
+https://artificialwatch.com/data/bench-index.json (CC BY 4.0, normalize edilmiş adlar ve yüzdelikler), https://models.dev/api.json. OpenRouter için yalnızca kendi kayıtlı anahtarı kullanılır. Tekli test seçilen sağlayıcıya yapay bir görev gönderir ve ücret doğurabilir.
+
+## 17.27.0
+
+Fayda puanı 10 üzerindendir. Önce AGFO yönetici oyları, sonra Arena tercih yüzdeliği / 10 kullanılır. Yeni sürümde ikisi de yoksa aynı serinin bir önceki gerçek puanına 0,1 eklenir. Tahminler zincirlenmez. Oylar sağlayıcı, model ve kullanıcı bazında tutulur.
+
+https://artificialwatch.com/data/bench-index.json (CC BY 4.0, normalize edilmiş adlar ve yüzdelikler), https://models.dev/api.json. OpenRouter için yalnızca kendi kayıtlı anahtarı kullanılır. Tekli test seçilen sağlayıcıya yapay bir görev gönderir ve ücret doğurabilir.
+
+## 17.26.0
+
+OpenRouter Artificial Analysis Intelligence Index verisi, ArtificialWatch kaydı bulunmayan modelleri tamamlar. Bir model bir kez sayılır. Yüzdelik için eşit sıraların ortalaması kullanılır. Sağlayıcı kapsamı Model Intelligence ekranında gösterilir.
+
+https://artificialwatch.com/data/bench-index.json (CC BY 4.0, normalize edilmiş adlar ve yüzdelikler), https://models.dev/api.json. OpenRouter için yalnızca kendi kayıtlı anahtarı kullanılır. Tekli test seçilen sağlayıcıya yapay bir görev gönderir ve ücret doğurabilir.
+
+## 17.25.0
+
+Model puanları ArtificialWatch Bench Index verisinden, fiyatlar sağlayıcıdan veya models.dev üzerinden günlük alınır. Eşleşmeyen model puansız seçilebilir. İsteğe bağlı tekli test sonuçları ayrıca gösterilir.
+
+https://artificialwatch.com/data/bench-index.json (CC BY 4.0, normalize edilmiş adlar ve yüzdelikler), https://models.dev/api.json. WP-Cron ve yönetici yenilemesi yalnızca herkese açık katalogları indirir. Anahtar ve model listesi bu kaynaklara gönderilmez. Tekli test seçilen sağlayıcıya yapay bir görev gönderir ve ücret doğurabilir.
 
 ## 17.24.0 — Otomatik devam ve FreeLLMAPI 429
 

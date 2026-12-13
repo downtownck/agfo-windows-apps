@@ -77,6 +77,7 @@ if (!function_exists('agfo_aim_test_fake_server')) { function agfo_aim_test_fake
     }
     return agfo_aim_test_response(500, ['error' => 'unexpected ' . $url]);
 } }
+require AGFO_AIM_PLUGIN_DIR . 'includes/live-metrics.php';
 require AGFO_AIM_PLUGIN_DIR . 'includes/functions.php';
 require AGFO_AIM_PLUGIN_DIR . 'includes/class-ai-capability.php';
 require AGFO_AIM_PLUGIN_DIR . 'includes/core/class-request-guard.php';
@@ -90,9 +91,11 @@ $O = &$GLOBALS['O'];
 foreach (['openai','claude','gemini','deepseek','fal'] as $p) $O['agfo_' . $p . '_api_key'] = 'k-xxxxxxxxxxxx';
 $O['agfo_selected_provider'] = 'openai'; $O['agfo_global_preferred_model'] = 'gpt-5.6-sol';
 $d = json_decode(file_get_contents(AGFO_AIM_DATA_FILE), true);
-$O['agfo_models_openai'] = array_merge($d['models']['openai'], ['gpt-5.7', 'gpt-5.7-mini']);
+$O['agfo_models_openai'] = ['gpt-5.6-sol','gpt-5.6-luna','gpt-5-mini','gpt-5-mini-2025-08-07','o4-mini','gpt-5.7','gpt-5.7-mini'];
 $C = 'AGFO_AIM_Model_Catalog';
 
+$O['agfo_aim_metrics_bench']=['date'=>time(),'rows'=>['openai/gpt-5.6-sol'=>['score'=>91.2,'sources'=>['arena'=>91.2]]]];
+$O['agfo_aim_metrics_prices']=['date'=>time(),'rows'=>['openai/gpt-5.6-sol'=>['in'=>1,'out'=>2,'source'=>'models.dev']]];
 // C1 version keys
 agfo_aim_test_ok($C::version_key('gpt-5.6-sol') < $C::version_key('gpt-5.7') && $C::version_key('gpt-5.9') < $C::version_key('gpt-5.10'), 'C1 5.6 < 5.7 and 5.9 < 5.10');
 agfo_aim_test_ok(abs($C::version_key('claude-opus-4-5-20251101') - 4.05) < 1e-9 && $C::version_key('gpt-5-2025-08-07') == 5.0, 'C1 dates never read as versions');
@@ -115,10 +118,11 @@ $tp = $C::token_price('openrouter', 'google/gemini-2.5-flash');
 agfo_aim_test_ok(abs($tp['in'] - 0.3) < 1e-6 && abs($tp['out'] - 2.5) < 1e-6 && $tp['source'] === 'Sağlayıcı API', 'C4 OpenRouter prices normalised');
 agfo_aim_test_ok($C::image_price('openrouter', 'google/gemini-2.5-flash')['price'] == 0.039, 'C4 per-image price captured');
 
-// C5 benchmark quality uses the longest key
-$q = $C::quality('openai', 'gpt-5.4-nano-2026-03-17', 99);
-agfo_aim_test_ok($q['source'] === 'benchmark' && $q['key'] === 'gpt-5.4-nano' && $q['score'] < $C::quality('openai', 'gpt-5', 0)['score'], 'C5 nano does not inherit gpt-5 score');
-agfo_aim_test_ok($C::quality('openai', 'totally-unknown-model', 90) === ['score' => 82, 'source' => 'estimate', 'key' => ''], 'C5 unknown model gets penalised estimate');
+// C5 exact match and no inferred score
+agfo_aim_test_ok($C::quality('openai','gpt-5.6-sol')['score']===91.2,'C5 exact score');
+foreach(['gpt-5.6-sol-mini','gpt-5.6-sol-2026-01-01','unknown'] as $id)
+    agfo_aim_test_ok($C::quality('openai',$id,99)['score']===null,'C5 no estimate '.$id);
+agfo_aim_test_ok($C::quality('claude','gpt-5.6-sol')['score']===null,'C5 vendor isolation');
 
 // C6 translation board
 $tb = $C::translation_board(85);

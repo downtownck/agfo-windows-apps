@@ -758,6 +758,8 @@ public static function register_hooks(): void {
     /* ── Modal ────────────────────────────────────────────── */
 
     public static function render_modal(): void {
+        // The updater can replace the template after the previous plugin version has booted.
+        if ( is_admin() && ( $GLOBALS['pagenow'] ?? '' ) === 'update.php' ) return;
         if ( ! current_user_can( 'manage_options' ) ) return;
         // CHANGED 17.3.1: skip the modal markup on front-end pages without the admin bar.
         if ( ! self::frontend_switcher_needed() ) return;

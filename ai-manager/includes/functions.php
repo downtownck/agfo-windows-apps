@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__ . '/live-metrics.php';
 
 // NEW 17.1.2: the key encryptor depends on the audited Base64 codec; load it here so this
 // file works regardless of include order.
@@ -53,243 +54,8 @@ if (!function_exists('agfo_str_has')) {
 }
 
 if (!function_exists('agfo_rank_model')) {
-    function agfo_rank_model(string $provider, string $model): int {
-        $m = strtolower($model);
-
-        // NEW 17.20.0 / CHANGED 17.21.0: router ve Fusion buket modelleri (FreeLLMAPI, OpenRouter).
-        if (function_exists('agfo_router_model_info')) {
-            $router = agfo_router_model_info($provider, $model);
-            if (null !== $router) return (int) $router['score'];
-        }
-
-        /*
-         * CHANGED:
-         * Bu bölüm artık "ham benchmark" değil, AGFO Assistant sıralaması üretir.
-         * Amaç: canlı assistant için hızlı, dengeli, ucuz ve genel kullanıma uygun modelleri öne almak.
-         */
-
-        $assistant_overrides = [
-            'qwen/qwen3.6-flash'                         => 90,
-            'qwen/qwen3.6-plus'                          => 89,
-            'qwen/qwen3.6-max-preview'                    => 87,
-            'qwen/qwen3-235b-a22b-2507'                   => 86,
-            'qwen/qwen3-max'                              => 86,
-            'qwen/qwen-plus'                              => 83,
-            'qwen/qwen-plus-2025-07-28'                   => 83,
-            'qwen/qwen-plus-2025-07-28:thinking'          => 79,
-            'qwen/qwen3-coder-flash'                      => 82,
-            'qwen/qwen3-coder'                            => 80,
-            'qwen/qwen3-coder-30b-a3b-instruct'           => 80,
-            'qwen/qwen3-coder-next'                       => 80,
-            'qwen/qwen3-coder-plus'                       => 80,
-            'qwen/qwen3-coder:free'                       => 76,
-            'qwen/qwen3-max-thinking'                     => 80,
-            'qwen/qwen3-235b-a22b-thinking-2507'          => 79,
-            'deepseek/deepseek-r1-distill-qwen-32b'       => 76,
-            'qwen/qwen3.5-397b-a17b'                      => 84,
-            'qwen/qwen3.5-122b-a10b'                      => 82,
-            'qwen/qwen3.5-plus-02-15'                     => 81,
-            'qwen/qwen3.5-plus-20260420'                  => 82,
-            'qwen/qwen3.5-flash-02-23'                    => 79,
-            'qwen/qwen3.6-35b-a3b'                        => 79,
-            'qwen/qwen3.6-27b'                            => 78,
-            'qwen/qwen3-next-80b-a3b-instruct'            => 81,
-            'qwen/qwen3-next-80b-a3b-instruct:free'       => 77,
-            'qwen/qwen3-next-80b-a3b-thinking'            => 78,
-            'qwen/qwen3-30b-a3b'                          => 77,
-            'qwen/qwen3-30b-a3b-instruct-2507'            => 78,
-            'qwen/qwen3-30b-a3b-thinking-2507'            => 76,
-            'qwen/qwen3-32b'                              => 77,
-            'qwen/qwen3-235b-a22b'                        => 84,
-        ];
-
-        if (isset($assistant_overrides[$m])) {
-            return $assistant_overrides[$m]; // CHANGED: Bilinen OpenRouter/Qwen modelleri assistant önceliğiyle sabitlenir.
-        }
-
-        foreach ($assistant_overrides as $needle => $score) {
-            if (strpos($m, $needle) !== false || strpos($needle, $m) !== false) {
-                return $score; // CHANGED: Versiyonlu/alias model adları da yakalanır.
-            }
-        }
-
-        $known   = agfo_get_known_benchmarks();
-        $sources = agfo_get_benchmark_sources();
-
-        $bench = null;
-
-        if (isset($known[$model])) {
-            $bench = $known[$model];
-        } elseif (isset($known[$m])) {
-            $bench = $known[$m];
-        } else {
-            foreach ($known as $key => $data) {
-                $key_lower = strtolower($key);
-                if (
-                    strpos($m, $key_lower) !== false ||
-                    strpos($key_lower, $m) !== false
-                ) {
-                    $bench = $data;
-                    break;
-                }
-            }
-        }
-
-        if ($bench) {
-            $ws = 0.0;
-            $tw = 0.0;
-
-            foreach (['lmsys', 'openllm', 'artificialanalysis'] as $src) {
-                if (!isset($bench[$src])) continue;
-
-                $score = ($src === 'lmsys')
-                    ? min(100, max(0, (($bench[$src] - 1000) / 400) * 100))
-                    : (float) $bench[$src];
-
-                $ws += $score * $sources[$src]['weight'];
-                $tw += $sources[$src]['weight'];
-            }
-
-            $score = ($tw > 0) ? (int) round($ws / $tw) : 70;
-        } else {
-            $score = 50;
-
-            if (agfo_str_has($m, 'gpt-5.5'))        $score += 46;
-            elseif (agfo_str_has($m, 'gpt-5.4'))    $score += 45;
-            elseif (agfo_str_has($m, 'gpt-5.3'))    $score += 40;
-            elseif (agfo_str_has($m, 'gpt-5.2'))    $score += 36;
-            elseif (agfo_str_has($m, 'gpt-5.1'))    $score += 34;
-            elseif (agfo_str_has($m, 'gpt-5'))      $score += 32;
-            elseif (agfo_str_has($m, 'gpt-4.1'))    $score += 25;
-            elseif (agfo_str_has($m, 'gpt-4o'))     $score += 22;
-
-            if (agfo_str_has($m, 'claude-opus'))    $score += 42;
-            if (agfo_str_has($m, 'claude-sonnet'))  $score += 36;
-            if (agfo_str_has($m, 'claude-haiku'))   $score += 26;
-
-            if (agfo_str_has($m, 'gemini-3.1'))           $score += 36;
-            elseif (agfo_str_has($m, 'gemini-3'))         $score += 34;
-            elseif (agfo_str_has($m, 'gemini-2.5-pro'))   $score += 34;
-            elseif (agfo_str_has($m, 'gemini-2.5-flash')) $score += 31;
-            elseif (agfo_str_has($m, 'gemini-2.0-flash')) $score += 27;
-
-            if (agfo_str_has($m, 'deepseek-r1'))       $score += 30;
-            if (agfo_str_has($m, 'deepseek-reasoner')) $score += 30;
-            if (agfo_str_has($m, 'deepseek-v4-pro'))   $score += 32;
-            if (agfo_str_has($m, 'deepseek-v4'))       $score += 30;
-            if (agfo_str_has($m, 'deepseek-v3'))       $score += 28;
-            if (agfo_str_has($m, 'deepseek-chat'))     $score += 27;
-
-            if (agfo_str_has($m, 'qwen3.6-flash'))       $score += 40; // CHANGED: Hızlı assistant modeli olarak yüksek öncelik.
-            elseif (agfo_str_has($m, 'qwen3.6-plus'))    $score += 38; // CHANGED: Genel assistant kalitesi için yüksek öncelik.
-            elseif (agfo_str_has($m, 'qwen3.6-max'))     $score += 36; // CHANGED: Güçlü ama daha ağır model.
-            elseif (agfo_str_has($m, 'qwen3.6'))         $score += 32;
-
-            if (agfo_str_has($m, 'qwen3-235b-a22b-2507')) $score += 34;
-            elseif (agfo_str_has($m, 'qwen3-235b'))       $score += 31;
-
-            if (agfo_str_has($m, 'qwen3-max'))          $score += 32;
-            if (agfo_str_has($m, 'qwen3.5-397b'))       $score += 31;
-            elseif (agfo_str_has($m, 'qwen3.5-122b'))   $score += 30;
-            elseif (agfo_str_has($m, 'qwen3.5-plus'))   $score += 29;
-            elseif (agfo_str_has($m, 'qwen3.5-flash'))  $score += 28;
-            elseif (agfo_str_has($m, 'qwen3.5'))        $score += 25;
-
-            if (agfo_str_has($m, 'qwen3-coder-flash')) $score += 28;
-            elseif (agfo_str_has($m, 'qwen3-coder'))   $score += 25;
-
-            if (agfo_str_has($m, 'qwen3-next'))      $score += 28;
-            if (agfo_str_has($m, 'qwen3-32b'))       $score += 24;
-            if (agfo_str_has($m, 'qwen3-30b'))       $score += 24;
-            if (agfo_str_has($m, 'qwen3-14b'))       $score += 20;
-            if (agfo_str_has($m, 'qwen3-8b'))        $score += 17;
-            if (agfo_str_has($m, 'qwen-plus'))       $score += 29;
-            if (agfo_str_has($m, 'qwen-turbo'))      $score += 25;
-
-            if (agfo_str_has($m, 'llama-4'))         $score += 30;
-            if (agfo_str_has($m, 'llama-3.3'))       $score += 26;
-            if (agfo_str_has($m, 'llama-3.1'))       $score += 23;
-
-            if (agfo_str_has($m, 'kimi-k2-thinking')) $score += 30;
-            elseif (agfo_str_has($m, 'kimi-k2'))      $score += 29;
-
-            if (agfo_str_has($m, 'glm-5'))           $score += 30;
-            if (agfo_str_has($m, 'glm-4.7-flash'))   $score += 27;
-            elseif (agfo_str_has($m, 'glm-4.7'))     $score += 25;
-            if (agfo_str_has($m, 'glm-4.6'))         $score += 22;
-            if (agfo_str_has($m, 'glm-4.5'))         $score += 20;
-
-            if (agfo_str_has($m, 'minimax-m2.7'))    $score += 27;
-            elseif (agfo_str_has($m, 'minimax-m2'))  $score += 24;
-
-            if (agfo_str_has($m, 'step-3.5-flash'))  $score += 27;
-            if (agfo_str_has($m, 'seed-2.0'))        $score += 26;
-            if (agfo_str_has($m, 'seed-1.6-flash'))  $score += 24;
-            if (agfo_str_has($m, 'mimo-v2-flash'))   $score += 24;
-            if (agfo_str_has($m, 'reka-flash'))      $score += 23;
-            if (agfo_str_has($m, 'nova-lite'))       $score += 22;
-            if (agfo_str_has($m, 'nova-micro'))      $score += 18;
-
-            if (agfo_str_has($m, 'grok-4.3'))        $score += 34;
-            elseif (agfo_str_has($m, 'grok'))        $score += 30;
-
-            if (agfo_str_has($m, 'mistral-medium'))       $score += 33;
-            elseif (agfo_str_has($m, 'mistral-large'))    $score += 32;
-            elseif (agfo_str_has($m, 'mistral-small'))    $score += 23;
-            if (agfo_str_has($m, 'codestral'))            $score += 26;
-            if (agfo_str_has($m, 'devstral'))             $score += 25;
-
-            if (agfo_str_has($m, 'gpt-oss-120b'))    $score += 30;
-            if (agfo_str_has($m, 'gpt-oss-20b'))     $score += 22;
-        }
-
-        /*
-         * CHANGED:
-         * Assistant modifiers.
-         * Benchmark güçlü olsa bile canlı assistant için ağır/uzun düşünen modeller aşağı alınır.
-         */
-
-        if (agfo_str_has($m, 'flash'))   $score += 5;
-        if (agfo_str_has($m, 'turbo'))   $score += 4;
-        if (agfo_str_has($m, 'instant')) $score += 4;
-        if (agfo_str_has($m, 'plus'))    $score += 2;
-
-        if (agfo_str_has($m, 'thinking'))  $score -= 10;
-        if (agfo_str_has($m, 'reasoner'))  $score -= 8;
-        if (agfo_str_has($m, 'reasoning')) $score -= 8;
-
-        if (agfo_str_has($m, 'coder')) {
-            $score -= agfo_str_has($m, 'coder-flash') ? 3 : 7;
-        }
-
-        if (agfo_str_has($m, 'distill')) $score -= 10;
-        if (agfo_str_has($m, 'free'))    $score -= 4;
-        if (agfo_str_has($m, 'preview')) $score -= 1;
-
-        if (agfo_str_has($m, '2026'))     $score += 3;
-        elseif (agfo_str_has($m, '2025')) $score += 1;
-
-        if (agfo_str_has($m, 'mini')) $score -= 2;
-        if (agfo_str_has($m, 'nano')) $score -= 3;
-        if (agfo_str_has($m, 'lite')) $score -= 3;
-        if (agfo_str_has($m, 'base')) $score -= 25;
-
-        if (preg_match('/\b(0\.6b|1b|1\.5b|2b|3b|4b)\b/i', $model)) {
-            $score -= 18;
-        } elseif (preg_match('/\b(7b|8b|9b)\b/i', $model)) {
-            $score -= 12;
-        }
-
-        foreach ([
-            'image', 'audio', 'speech', 'tts', 'stt', 'whisper', 'embed', 'embedding',
-            'ocr', 'video', 'veo', 'sora', 'imagen', 'dall-e', 'dalle'
-        ] as $bad) {
-            if (agfo_str_has($m, $bad)) {
-                $score -= 100;
-            }
-        }
-
-        return max(0, min(100, (int) round($score)));
+    function agfo_rank_model(string $provider, string $model): ?float {
+        return AGFO_AIM_Metrics::result($provider,$model)['final_score'] ?? null;
     }
 }
 
@@ -427,17 +193,16 @@ if (!function_exists('agfo_openrouter_router_models')) {
     function agfo_openrouter_router_models(): array {
         $out = [];
         $profiles = function_exists('agfo_openrouter_get_fusion_profiles') ? agfo_openrouter_get_fusion_profiles() : [];
-        $scores = ['balanced' => 97, 'critical_audit' => 97, 'research_max' => 97, 'economic' => 95, 'custom' => 94];
         foreach ($profiles as $code => $p) {
-            $out['fusion:' . $code] = ['label' => (string) ($p['label'] ?? $code), 'score' => $scores[$code] ?? 94, 'free' => false];
+            $out['fusion:' . $code] = ['label' => (string) ($p['label'] ?? $code), 'score' => null, 'free' => false];
         }
         $out += [
-            'openrouter/auto'        => ['label' => 'Auto Router', 'score' => 98, 'free' => false],
-            'openrouter/fusion'      => ['label' => 'OpenRouter Fusion', 'score' => 96, 'free' => false],
-            'openrouter/auto-beta'   => ['label' => 'Auto Router (Beta)', 'score' => 95, 'free' => false],
-            'openrouter/auto-code'   => ['label' => 'Auto Code', 'score' => 94, 'free' => false],
-            'openrouter/pareto-code' => ['label' => 'Pareto Code Router', 'score' => 93, 'free' => false],
-            'openrouter/free'        => ['label' => 'Free Models Router', 'score' => 90, 'free' => true],
+            'openrouter/auto'        => ['label' => 'Auto Router', 'score' => null, 'free' => false],
+            'openrouter/fusion'      => ['label' => 'OpenRouter Fusion', 'score' => null, 'free' => false],
+            'openrouter/auto-beta'   => ['label' => 'Auto Router (Beta)', 'score' => null, 'free' => false],
+            'openrouter/auto-code'   => ['label' => 'Auto Code', 'score' => null, 'free' => false],
+            'openrouter/pareto-code' => ['label' => 'Pareto Code Router', 'score' => null, 'free' => false],
+            'openrouter/free'        => ['label' => 'Free Models Router', 'score' => null, 'free' => true],
         ];
         return (array) apply_filters('agfo_openrouter_router_models', $out);
     }
@@ -447,7 +212,7 @@ if (!function_exists('agfo_router_model_info')) {
     /**
      * Router/buket modeli bilgisi; normal modelde null.
      *
-     * @return array{label:string,score:int,free:bool}|null
+     * @return array{label:string,score:?int,free:bool}|null
      */
     function agfo_router_model_info(string $provider, string $model) {
         $provider = strtolower(trim($provider));
@@ -458,14 +223,14 @@ if (!function_exists('agfo_router_model_info')) {
             $labels = agfo_freellmapi_router_models();
             return [
                 'label' => (string) ($labels[$id] ?? $model),
-                'score' => 'auto' === $id ? 99 : 97,
+                'score' => null,
                 'free'  => true,
             ];
         }
         if ('openrouter' === $provider) {
             $list = agfo_openrouter_router_models();
             if (isset($list[$id])) return $list[$id];
-            if (0 === strpos($id, 'fusion:')) return ['label' => $model, 'score' => 94, 'free' => false];
+            if (0 === strpos($id, 'fusion:')) return ['label' => $model, 'score' => null, 'free' => false];
         }
         return null;
     }
@@ -479,7 +244,7 @@ if (!function_exists('agfo_is_router_model')) {
 
 if (!function_exists('agfo_pin_router_models')) {
     /**
-     * Router modellerini (yuksek puan once) listenin basina koyar; geri kalan siralama korunur.
+     * Router modellerini listenin basina koyar; geri kalan siralama korunur.
      * Tanimli router'lar her zaman eklenir; FreeLLMAPI'de digerleri sunucu listeliyorsa tutulur.
      */
     function agfo_pin_router_models(string $provider, array $models): array {
@@ -508,12 +273,7 @@ if (!function_exists('agfo_pin_router_models')) {
             $rest[] = $id;
         }
         $pinned = array_values(array_unique($pinned));
-        $order  = array_flip($pinned);
-        usort($pinned, function ($a, $b) use ($provider, $order) {
-            $sa = (int) (agfo_router_model_info($provider, $a)['score'] ?? 0);
-            $sb = (int) (agfo_router_model_info($provider, $b)['score'] ?? 0);
-            return $sa === $sb ? $order[$a] <=> $order[$b] : $sb <=> $sa;
-        });
+        if(in_array('openrouter/auto',$pinned,true)) array_unshift($pinned,'openrouter/auto');
         return array_values(array_unique(array_merge($pinned, $rest)));
     }
 }
@@ -1463,6 +1223,10 @@ function agfo_openai_model_is_reasoning(string $model): bool {
     if (preg_match('/^o[0-9]+(-|$)/', $lower)) return true;
 
     // gpt-5 ailesi (gpt-5, gpt-5.2, gpt-5.4-mini, gpt-5-pro...) — chat varyantlari yukarida elendi.
+    if (class_exists('AGFO_AIM_Metrics')) {
+        $measured=AGFO_AIM_Metrics::meta('openai',$lower)['reasoning']??null;
+        if(is_bool($measured)) return $measured;
+    }
     if (strpos($lower, 'gpt-5') === 0) return true;
 
     return false;
@@ -1978,189 +1742,20 @@ function agfo_clean_model_list(array $models): array {
 
 /* ── BENCHMARK ──────────────────────────────────────────── */
 function agfo_get_benchmark_sources(): array {
-    return [
-        'lmsys'              => ['name' => 'LMSYS Chatbot Arena',  'weight' => 0.40, 'icon' => '🏆'],
-        'openllm'            => ['name' => 'Open LLM Leaderboard', 'weight' => 0.30, 'icon' => '📊'],
-        'artificialanalysis' => ['name' => 'Artificial Analysis',  'weight' => 0.30, 'icon' => '🔬'],
-    ];
+    return ['artificialwatch'=>['url'=>AGFO_AIM_Metrics::FEEDS['bench']]];
 }
 
 function agfo_get_known_benchmarks(): array {
-    return [
-        'gpt-4o'                     => ['lmsys' => 1314, 'openllm' => 88, 'artificialanalysis' => 90],
-        'gpt-4o-mini'                => ['lmsys' => 1281, 'openllm' => 82, 'artificialanalysis' => 85],
-        'gpt-4.1'                    => ['lmsys' => 1320, 'openllm' => 89, 'artificialanalysis' => 91],
-        'gpt-4.1-mini'               => ['lmsys' => 1290, 'openllm' => 84, 'artificialanalysis' => 86],
-        'gpt-4.1-nano'               => ['lmsys' => 1260, 'openllm' => 79, 'artificialanalysis' => 81],
-        'o1'                         => ['lmsys' => 1348, 'openllm' => 92, 'artificialanalysis' => 94],
-        'o1-pro'                     => ['lmsys' => 1360, 'openllm' => 94, 'artificialanalysis' => 95],
-        'o3'                         => ['lmsys' => 1370, 'openllm' => 95, 'artificialanalysis' => 96],
-        'o3-mini'                    => ['lmsys' => 1320, 'openllm' => 87, 'artificialanalysis' => 89],
-        'o4-mini'                    => ['lmsys' => 1330, 'openllm' => 88, 'artificialanalysis' => 90],
-        'gpt-5'                      => ['lmsys' => 1420, 'openllm' => 97, 'artificialanalysis' => 98],
-        'gpt-5-mini'                 => ['lmsys' => 1360, 'openllm' => 92, 'artificialanalysis' => 93],
-        'gpt-5-nano'                 => ['lmsys' => 1300, 'openllm' => 84, 'artificialanalysis' => 85],
-        'gpt-5.1'                    => ['lmsys' => 1390, 'openllm' => 95, 'artificialanalysis' => 96],
-        'gpt-5.2'                    => ['lmsys' => 1395, 'openllm' => 95, 'artificialanalysis' => 96],
-        'gpt-5.4'                    => ['lmsys' => 1420, 'openllm' => 97, 'artificialanalysis' => 98],
-        'gpt-5.4-mini'               => ['lmsys' => 1360, 'openllm' => 92, 'artificialanalysis' => 93],
-        'gpt-5.4-nano'               => ['lmsys' => 1300, 'openllm' => 84, 'artificialanalysis' => 85],
-        'gpt-5.5'                    => ['lmsys' => 1430, 'openllm' => 98, 'artificialanalysis' => 98],
-
-        'claude-opus'                => ['lmsys' => 1380, 'openllm' => 95, 'artificialanalysis' => 96],
-        'claude-sonnet'              => ['lmsys' => 1345, 'openllm' => 91, 'artificialanalysis' => 93],
-        'claude-haiku'               => ['lmsys' => 1210, 'openllm' => 78, 'artificialanalysis' => 80],
-        'claude-3-5-sonnet-20241022' => ['lmsys' => 1341, 'openllm' => 90, 'artificialanalysis' => 92],
-        'claude-3.5-sonnet'          => ['lmsys' => 1332, 'openllm' => 89, 'artificialanalysis' => 91],
-        'claude-3.7-sonnet'          => ['lmsys' => 1345, 'openllm' => 91, 'artificialanalysis' => 93],
-        'claude-3-haiku-20240307'    => ['lmsys' => 1181, 'openllm' => 78, 'artificialanalysis' => 80],
-
-        'gemini-3.1-flash-lite'      => ['lmsys' => 1300, 'openllm' => 85, 'artificialanalysis' => 86],
-        'gemini-3.1-pro'             => ['lmsys' => 1345, 'openllm' => 92, 'artificialanalysis' => 93],
-        'gemini-3-flash'             => ['lmsys' => 1310, 'openllm' => 88, 'artificialanalysis' => 89],
-        'gemini-3-pro'               => ['lmsys' => 1340, 'openllm' => 91, 'artificialanalysis' => 92],
-        'gemini-2.5-flash'           => ['lmsys' => 1310, 'openllm' => 88, 'artificialanalysis' => 89],
-        'gemini-2.5-flash-lite'      => ['lmsys' => 1280, 'openllm' => 82, 'artificialanalysis' => 84],
-        'gemini-2.5-pro'             => ['lmsys' => 1335, 'openllm' => 90, 'artificialanalysis' => 92],
-        'gemini-2.0-flash'           => ['lmsys' => 1295, 'openllm' => 86, 'artificialanalysis' => 87],
-        'gemini-2.0-flash-lite'      => ['lmsys' => 1265, 'openllm' => 80, 'artificialanalysis' => 82],
-
-        'deepseek-r1'                => ['lmsys' => 1338, 'openllm' => 89, 'artificialanalysis' => 90],
-        'deepseek-reasoner'          => ['lmsys' => 1338, 'openllm' => 89, 'artificialanalysis' => 90],
-        'deepseek-v4-pro'            => ['lmsys' => 1320, 'openllm' => 87, 'artificialanalysis' => 88],
-        'deepseek-v4-flash'          => ['lmsys' => 1280, 'openllm' => 82, 'artificialanalysis' => 84],
-        'deepseek-v4'                => ['lmsys' => 1315, 'openllm' => 86, 'artificialanalysis' => 87],
-        'deepseek-v3'                => ['lmsys' => 1310, 'openllm' => 85, 'artificialanalysis' => 86],
-        'deepseek-chat'              => ['lmsys' => 1279, 'openllm' => 83, 'artificialanalysis' => 84],
-
-        'qwen3-235b-a22b-thinking'   => ['lmsys' => 1350, 'openllm' => 91, 'artificialanalysis' => 92],
-        'qwen3-235b-a22b-2507'       => ['lmsys' => 1325, 'openllm' => 87, 'artificialanalysis' => 88],
-        'qwen3-235b-a22b'            => ['lmsys' => 1320, 'openllm' => 86, 'artificialanalysis' => 88],
-        'qwen3-235b'                 => ['lmsys' => 1320, 'openllm' => 86, 'artificialanalysis' => 88],
-        'qwen3-max-thinking'         => ['lmsys' => 1360, 'openllm' => 91, 'artificialanalysis' => 92],
-        'qwen3-max'                  => ['lmsys' => 1330, 'openllm' => 88, 'artificialanalysis' => 89],
-
-        'qwen3.6-max'                => ['lmsys' => 1335, 'openllm' => 89, 'artificialanalysis' => 90],
-        'qwen3.6-plus'               => ['lmsys' => 1320, 'openllm' => 87, 'artificialanalysis' => 88],
-        'qwen3.6-flash'              => ['lmsys' => 1295, 'openllm' => 83, 'artificialanalysis' => 85],
-        'qwen3.6-35b'                => ['lmsys' => 1275, 'openllm' => 81, 'artificialanalysis' => 83],
-        'qwen3.6-27b'                => ['lmsys' => 1265, 'openllm' => 80, 'artificialanalysis' => 82],
-
-        'qwen3.5-397b'               => ['lmsys' => 1330, 'openllm' => 89, 'artificialanalysis' => 90],
-        'qwen3.5-122b'               => ['lmsys' => 1310, 'openllm' => 86, 'artificialanalysis' => 87],
-        'qwen3.5-plus'               => ['lmsys' => 1305, 'openllm' => 85, 'artificialanalysis' => 86],
-        'qwen3.5-flash'              => ['lmsys' => 1265, 'openllm' => 80, 'artificialanalysis' => 82],
-        'qwen3.5-35b'                => ['lmsys' => 1260, 'openllm' => 79, 'artificialanalysis' => 81],
-        'qwen3.5-27b'                => ['lmsys' => 1250, 'openllm' => 78, 'artificialanalysis' => 80],
-
-        'qwen3-coder-flash'          => ['lmsys' => 1285, 'openllm' => 82, 'artificialanalysis' => 84],
-        'qwen3-coder'                => ['lmsys' => 1320, 'openllm' => 87, 'artificialanalysis' => 88],
-        'qwen3-next-80b'             => ['lmsys' => 1300, 'openllm' => 85, 'artificialanalysis' => 86],
-        'qwen3-32b'                  => ['lmsys' => 1260, 'openllm' => 80, 'artificialanalysis' => 82],
-        'qwen3-30b'                  => ['lmsys' => 1260, 'openllm' => 80, 'artificialanalysis' => 82],
-        'qwen3-14b'                  => ['lmsys' => 1210, 'openllm' => 74, 'artificialanalysis' => 76],
-        'qwen3-8b'                   => ['lmsys' => 1180, 'openllm' => 70, 'artificialanalysis' => 72],
-        'qwen-plus'                  => ['lmsys' => 1290, 'openllm' => 83, 'artificialanalysis' => 84],
-        'qwen-turbo'                 => ['lmsys' => 1230, 'openllm' => 75, 'artificialanalysis' => 76],
-
-        'llama-4-maverick'           => ['lmsys' => 1300, 'openllm' => 84, 'artificialanalysis' => 86],
-        'llama-4-scout'              => ['lmsys' => 1270, 'openllm' => 80, 'artificialanalysis' => 82],
-        'llama-3.3-70b-instruct'     => ['lmsys' => 1253, 'openllm' => 82, 'artificialanalysis' => 83],
-        'llama-3.1-405b-instruct'    => ['lmsys' => 1276, 'openllm' => 84, 'artificialanalysis' => 85],
-        'llama-3.1-70b'              => ['lmsys' => 1245, 'openllm' => 80, 'artificialanalysis' => 82],
-
-        'kimi-k2-thinking'           => ['lmsys' => 1340, 'openllm' => 90, 'artificialanalysis' => 91],
-        'kimi-k2'                    => ['lmsys' => 1295, 'openllm' => 84, 'artificialanalysis' => 85],
-
-        'glm-5'                      => ['lmsys' => 1280, 'openllm' => 82, 'artificialanalysis' => 84],
-        'glm-4.7-flash'              => ['lmsys' => 1250, 'openllm' => 77, 'artificialanalysis' => 79],
-        'glm-4.7'                    => ['lmsys' => 1250, 'openllm' => 76, 'artificialanalysis' => 78],
-        'glm-4.6'                    => ['lmsys' => 1240, 'openllm' => 74, 'artificialanalysis' => 76],
-        'glm-4.5'                    => ['lmsys' => 1230, 'openllm' => 72, 'artificialanalysis' => 74],
-
-        'mistral-medium'             => ['lmsys' => 1310, 'openllm' => 87, 'artificialanalysis' => 88],
-        'mistral-large'              => ['lmsys' => 1300, 'openllm' => 86, 'artificialanalysis' => 87],
-        'mistral-small'              => ['lmsys' => 1245, 'openllm' => 76, 'artificialanalysis' => 78],
-        'codestral'                  => ['lmsys' => 1260, 'openllm' => 80, 'artificialanalysis' => 82],
-        'devstral'                   => ['lmsys' => 1255, 'openllm' => 79, 'artificialanalysis' => 81],
-
-        'grok-4.3'                   => ['lmsys' => 1330, 'openllm' => 88, 'artificialanalysis' => 89],
-        'grok'                       => ['lmsys' => 1300, 'openllm' => 85, 'artificialanalysis' => 86],
-
-        'minimax-m2.7'               => ['lmsys' => 1260, 'openllm' => 78, 'artificialanalysis' => 80],
-        'minimax-m2'                 => ['lmsys' => 1240, 'openllm' => 74, 'artificialanalysis' => 76],
-        'step-3.5-flash'             => ['lmsys' => 1260, 'openllm' => 78, 'artificialanalysis' => 80],
-        'seed-2.0'                   => ['lmsys' => 1275, 'openllm' => 80, 'artificialanalysis' => 82],
-        'seed-1.6-flash'             => ['lmsys' => 1245, 'openllm' => 76, 'artificialanalysis' => 78],
-        'mimo-v2-flash'              => ['lmsys' => 1240, 'openllm' => 75, 'artificialanalysis' => 77],
-        'reka-flash'                 => ['lmsys' => 1235, 'openllm' => 74, 'artificialanalysis' => 76],
-        'nova-lite'                  => ['lmsys' => 1230, 'openllm' => 74, 'artificialanalysis' => 75],
-        'nova-micro'                 => ['lmsys' => 1190, 'openllm' => 70, 'artificialanalysis' => 72],
-
-        'gpt-oss-120b'               => ['lmsys' => 1280, 'openllm' => 84, 'artificialanalysis' => 85],
-        'gpt-oss-20b'                => ['lmsys' => 1220, 'openllm' => 76, 'artificialanalysis' => 78],
-    ];
+    return AGFO_AIM_Metrics::feed('bench')['rows']??[];
 }
 
 function agfo_calculate_combined_score(string $provider, string $model): ?array {
-    $known   = agfo_get_known_benchmarks();
-    $sources = agfo_get_benchmark_sources();
-    $m_lower = strtolower($model);
-
-    $bench = null;
-
-    if (isset($known[$model])) {
-        $bench = $known[$model];
-    } elseif (isset($known[$m_lower])) {
-        $bench = $known[$m_lower];
-    } else {
-        foreach ($known as $key => $data) {
-            $key_lower = strtolower($key);
-            if (
-                strpos($m_lower, $key_lower) !== false ||
-                strpos($key_lower, $m_lower) !== false
-            ) {
-                $bench = $data;
-                break;
-            }
-        }
-    }
-
-    if (!$bench) return null;
-
-    $scores = [];
-    $ws     = 0.0;
-    $tw     = 0.0;
-
-    foreach (['lmsys', 'openllm', 'artificialanalysis'] as $src) {
-        if (!isset($bench[$src])) continue;
-
-        $score = ($src === 'lmsys')
-            ? min(100, max(0, (($bench[$src] - 1000) / 400) * 100))
-            : (float) $bench[$src];
-
-        $scores[$src] = $score;
-        $ws          += $score * $sources[$src]['weight'];
-        $tw          += $sources[$src]['weight'];
-    }
-
-    if (empty($scores)) return null;
-
-    $final = ($tw > 0) ? (int) round($ws / $tw) : 0;
-
-    return [
-        'final_score' => $final,
-        'tier'        => agfo_score_to_tier($final),
-        'sources'     => $scores,
-    ];
+    return AGFO_AIM_Metrics::result($provider,$model);
 }
 
 function agfo_score_to_tier(int $score): string {
-    if ($score >= 88) return 'S';
-    if ($score >= 80) return 'A';
-    if ($score >= 70) return 'B';
-    if ($score >= 60) return 'C';
-    return 'D';
+    // Compatibility only. The source provides percentiles, not grades.
+    return '';
 }
 
 

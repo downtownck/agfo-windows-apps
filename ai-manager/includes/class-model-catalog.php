@@ -222,78 +222,17 @@ if ( ! class_exists( 'AGFO_AIM_Model_Catalog' ) ) {
          */
         public static function token_price( string $provider, string $model ): array {
             $meta = self::model_meta( $provider, $model );
-            if ( isset( $meta['in'] ) && null !== $meta['in'] ) {
-                return [ 'in' => (float) $meta['in'], 'out' => isset( $meta['out'] ) ? (float) $meta['out'] : (float) $meta['in'], 'source' => 'Sağlayıcı API' ];
+            if(isset($meta['in'],$meta['out']) && $meta['in']>=0 && $meta['out']>=0){
+                return ['in'=>(float)$meta['in'],'out'=>(float)$meta['out'],'source'=>'Sağlayıcı API'];
             }
-
-            $data  = function_exists( 'agfo_read_data_json' ) ? agfo_read_data_json() : [];
-            $intel = $data['model_intelligence'][ $provider ][ $model ] ?? [];
-            if ( isset( $intel['input_price_per_1m'], $intel['output_price_per_1m'] ) && is_numeric( $intel['input_price_per_1m'] ) && is_numeric( $intel['output_price_per_1m'] ) ) {
-                return [ 'in' => (float) $intel['input_price_per_1m'], 'out' => (float) $intel['output_price_per_1m'], 'source' => 'Model Intelligence' ];
-            }
-
-            $rank = self::ranking_row( $data, $provider, $model );
-            if ( ! empty( $rank['price_label'] ) && preg_match( '/\$\s*([0-9.]+)\s*\/\s*\$\s*([0-9.]+)/', (string) $rank['price_label'], $m ) ) {
-                return [ 'in' => (float) $m[1], 'out' => (float) $m[2], 'source' => 'AGFO sıralama tablosu' ];
-            }
-            if ( isset( $rank['input_price'] ) && is_numeric( $rank['input_price'] ) ) {
-                return [ 'in' => (float) $rank['input_price'], 'out' => (float) $rank['input_price'] * 4, 'source' => 'AGFO sıralama tablosu (çıktı tahmini)' ];
-            }
-            return [ 'in' => null, 'out' => null, 'source' => '' ];
+            $r=AGFO_AIM_Metrics::meta($provider,$model);
+            return ['in'=>$r['in']??null,'out'=>$r['out']??null,'source'=>$r['source']??''];
         }
 
-        private static function ranking_row( array $data, string $provider, string $model ): array {
-            $rankings = $data['rankings'][ $provider ] ?? [];
-            if ( ! is_array( $rankings ) ) {
-                return [];
-            }
-            if ( isset( $rankings[ $model ] ) ) {
-                return (array) $rankings[ $model ];
-            }
-            // Dated snapshot (gpt-5.4-2026-03-05) inherits its alias (gpt-5.4).
-            $alias = preg_replace( '/-(20[2-3][0-9]-[01][0-9]-[0-3][0-9]|[0-9]{8})$/', '', $model );
-            return isset( $rankings[ $alias ] ) ? (array) $rankings[ $alias ] : [];
-        }
-
-        /* ── Quality ───────────────────────────────────────── */
-
-        /**
-         * Benchmark quality (0–100) from the plugin's benchmark table, matched on the longest
-         * known key so gpt-5.4-nano never inherits gpt-5's score. Falls back to the AGFO
-         * assistant score minus 8 (flagged as an estimate) when no benchmark matches.
-         *
-         * @return array{score:int,source:string,key:string}
-         */
         public static function quality( string $provider, string $model, int $fallback = 0 ): array {
-            $known = function_exists( 'agfo_get_known_benchmarks' ) ? agfo_get_known_benchmarks() : [];
-            $id    = strtolower( trim( preg_replace( '#^models/#', '', $model ) ) );
-            if ( false !== strpos( $id, '/' ) ) {
-                $id = substr( $id, strrpos( $id, '/' ) + 1 );
-            }
-            $id = preg_replace( '/-(20[2-3][0-9]-?[01][0-9]-?[0-3][0-9])$/', '', $id );
-            $id = preg_replace( '/-(preview|latest|exp|instruct)(-.*)?$/', '', $id );
+            $r=AGFO_AIM_Metrics::result($provider,$model);
+            return ['score'=>$r['final_score']??null,'source'=>$r?'benchmark':'unknown','key'=>$r['note']??''];
 
-            $best = '';
-            foreach ( array_keys( $known ) as $key ) {
-                $k = strtolower( (string) $key );
-                if ( ( $id === $k || 0 === strpos( $id, $k . '-' ) || 0 === strpos( $id, $k . '.' ) || ( strlen( $k ) > 6 && false !== strpos( $id, $k ) ) ) && strlen( $k ) > strlen( $best ) ) {
-                    $best = $k;
-                }
-            }
-            if ( '' !== $best && function_exists( 'agfo_calculate_combined_score' ) ) {
-                $exact = null;
-                foreach ( array_keys( $known ) as $key ) {
-                    if ( strtolower( (string) $key ) === $best ) {
-                        $exact = (string) $key;
-                        break;
-                    }
-                }
-                $combined = agfo_calculate_combined_score( $provider, (string) $exact );
-                if ( is_array( $combined ) && isset( $combined['final_score'] ) ) {
-                    return [ 'score' => (int) $combined['final_score'], 'source' => 'benchmark', 'key' => (string) $exact ];
-                }
-            }
-            return [ 'score' => max( 0, $fallback - 8 ), 'source' => 'estimate', 'key' => '' ];
         }
 
         /* ── Translation board ─────────────────────────────── */
@@ -303,7 +242,7 @@ if ( ! class_exists( 'AGFO_AIM_Model_Catalog' ) ) {
          *
          * Quality is the AGFO model score (0–100). Cost is an estimate for translating
          * 1,000 source words; reasoning models carry a hidden-token overhead.
-         * Value = quality points above 60 per dollar of that cost.
+         * Value = quality points per dollar of that cost.
          */
         public static function translation_board( int $min_quality = 85, string $scope = 'all' ): array {
             $providers = [];
@@ -328,22 +267,26 @@ if ( ! class_exists( 'AGFO_AIM_Model_Catalog' ) ) {
                         continue;
                     }
                     $q         = self::quality( $code, $id, (int) ( $m['rank_score'] ?? 0 ) );
+                    if(isset($m['value_rating'])){
+                        $rating=$m['value_rating'];
+                        $q=['score'=>$rating['score']===null?null:(int)round($rating['score']*10),'source'=>$rating['type'],'key'=>$rating['source']];
+                    }
                     $quality   = $q['score'];
                     $price     = self::token_price( $code, $id );
                     $reasoning = function_exists( 'agfo_openai_model_is_reasoning' ) && agfo_openai_model_is_reasoning( preg_replace( '#^[^/]+/#', '', $id ) );
                     $cost      = null;
-                    if ( null !== $price['in'] ) {
+                    if ( null !== $price['in'] && null !== $price['out'] ) {
                         $out_tokens = self::WORDS_OUTPUT_TOKENS * ( $reasoning ? self::REASONING_OVERHEAD : 1 );
                         $cost       = round( ( $price['in'] * self::WORDS_INPUT_TOKENS + $price['out'] * $out_tokens ) / 1000000, 5 );
                     }
-                    $value = ( null !== $cost && $cost > 0 ) ? round( max( 0, $quality - 60 ) / $cost, 1 ) : null;
+                    $value = ( null !== $quality && null !== $cost && $cost > 0 ) ? round( $quality / $cost, 1 ) : null;
 
                     $rows[] = [
                         'provider'       => $code,
                         'provider_label' => $label,
                         'id'             => $id,
                         'quality'        => $quality,
-                        'tier'           => function_exists( 'agfo_score_to_tier' ) ? agfo_score_to_tier( $quality ) : (string) ( $m['tier'] ?? '' ),
+                        'tier'           => $quality===null?'':agfo_score_to_tier((int)floor($quality)),
                         'quality_source' => $q['source'],
                         'quality_key'    => $q['key'],
                         'in'             => $price['in'],
@@ -355,7 +298,7 @@ if ( ! class_exists( 'AGFO_AIM_Model_Catalog' ) ) {
                         'speed_score'    => isset( $m['speed_score'] ) && is_numeric( $m['speed_score'] ) ? (int) $m['speed_score'] : null, // NEW 17.8.0
                         'route'          => (string) ( $m['transport_route'] ?? 'chat' ),
                         'is_new'         => ! empty( $m['is_new'] ),
-                        'eligible'       => $quality >= $min_quality && null !== $cost,
+                        'eligible'       => $quality!==null && $quality >= $min_quality && null !== $cost,
                     ];
                 }
             }

@@ -3,7 +3,7 @@ Contributors: agfocert
 Tags: ai, image-generation, featured-image, music-generation, tts, gemini, wordpress
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 17.24.0
+Stable tag: 17.30.0
 License: GPL-2.0-or-later
 
 Central AI provider, capability, persistent job, private asset and budget management for the AGFO ecosystem.
@@ -33,6 +33,33 @@ Existing public agfo_* APIs, AJAX action names, option keys and data/data.json r
 5. Verify the storage directory is outside the web root and writable.
 
 == Changelog ==
+
+= 17.30.0 =
+* İkinci normalizasyon: en yeni 1. sınıf model (bugün gpt-6.3-astra) 10,00 kabul edilir, diğer puanlar aynı oranla ölçeklenir ve iki ondalıkla gösterilir (100 m derecesi gibi). Referansı geçen modeller sırası korunarak 9,99–9,91 bandına alınır. Ara puanlar iki ondalıkla tutulur; taban ve tahmin 10 ile sınırlanmaz, sınır normalizasyonda uygulanır. AGFO oyları ölçeklenmez.
+
+= 17.29.0 =
+* Aynı serideki yeni sürüm, önceki sürümün puanından en az 0,2 yüksek gösterilir (en fazla 10); örn. gpt-5.4-sol 8,5 ise gpt-5.5-sol en az 8,7. Taban zincirlenir, kendi puanı ayrıntıda görünür. AGFO oyu olan model tabana çekilmez.
+
+= 17.28.3 =
+* Sınıf tahmininde yayın tarihi kuralı yalnız eski sürümlere uygulanır; aynı sürümün doğrudan puanlı modeli tarih sırasından bağımsız kaynak olur (gpt-5.4-pro artık gpt-5.4'ten tahmin edilir).
+
+= 17.28.2 =
+* Fayda puanında Arena tam liste sıra endeksi ArtificialWatch yüzdeliğinin önüne alındı; iki ayrı ölçek karıştığı için üst sıradaki modeller düşük puan alıyordu (örn. gpt-5.5 35/427 → 1,5). ArtificialWatch yüzdeliği yalnız Arena kaydı yoksa kullanılır. Sınıf tahmininde aynı sürümün doğrudan puanlı modeli de kaynak olur (gpt-5.5-pro ← gpt-5.5).
+
+= 17.28.1 =
+* Güncelleme sırasında eski PHP sınıflarıyla yeni yönetim şablonu birlikte çalıştığında Arena sınıfının yokluğu fatal hataya yol açmaz. Güncelleme sayfasında model seçici yüklenmez.
+
+= 17.28.0 =
+* AGFO oyları ve Arena sırası ayrı gösterilir. Genel liste, tüm modeller ve arama seçenekleri. Arena kaynağı https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset (CC BY 4.0, text_style_control, overall). Sürüm adları eşleştirilir. Varsayılan varyant yoksa en çok oy alan ayar gösterilir. AGFO oyları önceliklidir. Diğer puanlar Tercih (ArtificialWatch Arena yüzdeliği) veya Arena (tam liste) göreli endeksidir. Önceki doğrudan puana +0,1 eklenir. Aynı seri yoksa aynı sınıfta önceki model seçilir. 1 üst, 2 dengeli, 3 ekonomik. Bilinmeyen yeni adlarda en yakın fiyatlı sınıf yaklaşık olarak işaretlenir.
+
+= 17.27.0 =
+* Fayda puanı 10 üzerindendir. Önce AGFO yönetici oyları, sonra Arena tercih yüzdeliği / 10 kullanılır. Yeni sürümde ikisi de yoksa aynı serinin bir önceki gerçek puanına 0,1 eklenir. Tahminler zincirlenmez. Oylar sağlayıcı, model ve kullanıcı bazında tutulur.
+
+= 17.26.0 =
+* OpenRouter Artificial Analysis Intelligence Index verisi, ArtificialWatch kaydı bulunmayan modelleri tamamlar. Bir model bir kez sayılır. Yüzdelik için eşit sıraların ortalaması kullanılır. Sağlayıcı kapsamı Model Intelligence ekranında gösterilir.
+
+= 17.25.0 =
+* Model puanları ArtificialWatch Bench Index verisinden, fiyatlar sağlayıcıdan veya models.dev üzerinden günlük alınır. Eşleşmeyen model puansız seçilebilir. İsteğe bağlı tekli test sonuçları ayrıca gösterilir.
 
 = 17.24.0 =
 * İçerik Stüdyosu: uzunluk sınırına takılan sonuç otomatik devam ettirilir (en fazla 2 ek çağrı; yarım kalan etiket temizlenir, tekrar eden baş kısım atılır).

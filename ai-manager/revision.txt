@@ -1,3 +1,91 @@
+Tarih: 2026-12-13
+Eski Versiyon: 17.29.0
+Yeni Versiyon: 17.30.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php, revision.json, revision.txt, readme.txt, includes/user-value.php, tests/user-value-tests.php, assets/js/script.js
+
+Özet: İkinci normalizasyon: en yeni 1. sınıf model (bugün gpt-6.3-astra) 10,00 kabul edilir, diğer puanlar aynı oranla ölçeklenir ve iki ondalıkla gösterilir (100 m derecesi gibi). Referansı geçen modeller sırası korunarak 9,99–9,91 bandına alınır. Ara puanlar iki ondalıkla tutulur; taban ve tahmin 10 ile sınırlanmaz, sınır normalizasyonda uygulanır. AGFO oyları ölçeklenmez.
+
+Geriye Uyumluluk: Tam. value_rating'e base_score, reference ve scale alanları eklendi.
+
+Migration: Gerekmiyor.
+
+Tarih: 2026-12-13
+Eski Versiyon: 17.28.3
+Yeni Versiyon: 17.29.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php, revision.json, revision.txt, readme.txt, includes/user-value.php, tests/user-value-tests.php
+
+Özet: Aynı serideki yeni sürüm, önceki sürümün puanından en az 0,2 yüksek gösterilir (en fazla 10); örn. gpt-5.4-sol 8,5 ise gpt-5.5-sol en az 8,7. Taban zincirlenir, kendi puanı ayrıntıda görünür. AGFO oyu olan model tabana çekilmez.
+
+Geriye Uyumluluk: Tam. value_rating'e raw_score ve floor alanları eklendi.
+
+Migration: Gerekmiyor.
+
+Tarih: 2026-12-13
+Eski Versiyon: 17.28.2
+Yeni Versiyon: 17.28.3
+Değişiklik Tipi: PATCH
+Değişen Dosyalar: agfo-ai-manager.php, revision.json, revision.txt, readme.txt, includes/user-value.php, tests/user-value-tests.php
+
+Özet: Sınıf tahmininde yayın tarihi kuralı yalnız eski sürümlere uygulanır; aynı sürümün doğrudan puanlı modeli tarih sırasından bağımsız kaynak olur (gpt-5.4-pro artık gpt-5.4'ten tahmin edilir).
+
+Geriye Uyumluluk: Tam.
+
+Migration: Gerekmiyor.
+
+Tarih: 2026-12-13
+Eski Versiyon: 17.28.1
+Yeni Versiyon: 17.28.2
+Değişiklik Tipi: PATCH
+Değişen Dosyalar: agfo-ai-manager.php, revision.json, revision.txt, readme.txt, includes/user-value.php, tests/user-value-tests.php
+
+Özet: Fayda puanında Arena tam liste sıra endeksi ArtificialWatch yüzdeliğinin önüne alındı; iki ayrı ölçek karıştığı için üst sıradaki modeller düşük puan alıyordu (örn. gpt-5.5 35/427 → 1,5). ArtificialWatch yüzdeliği yalnız Arena kaydı yoksa kullanılır. Sınıf tahmininde aynı sürümün doğrudan puanlı modeli de kaynak olur (gpt-5.5-pro ← gpt-5.5).
+
+Geriye Uyumluluk: Tam. AGFO oyları önceliğini korur.
+
+Migration: Gerekmiyor.
+
+Tarih: 2026-12-13
+Eski Versiyon: 17.28.0
+Yeni Versiyon: 17.28.1
+Değişiklik Tipi: PATCH
+Değişen Dosyalar: agfo-ai-manager.php, revision.json, regression.json, revision.txt, tracker.json, README.md, readme.txt, includes/class-model-batch-scanner.php, includes/arena-votes.php, admin/class-admin.php, includes/partials/modal.php
+
+Özet: Güncelleme sırasında eski PHP sınıflarıyla yeni yönetim şablonu birlikte çalıştığında Arena sınıfının yokluğu fatal hataya yol açmaz. Güncelleme sayfasında model seçici yüklenmez.
+
+Tarih: 2026-12-13
+Eski Versiyon: 17.27.0
+Yeni Versiyon: 17.28.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php, revision.json, regression.json, revision.txt, tracker.json, README.md, readme.txt, includes/class-model-batch-scanner.php, includes/arena-votes.php, includes/live-metrics.php, includes/user-value.php, data/arena-text.json, tests/user-value-tests.php, includes/partials/modal.php, assets/js/script.js, assets/css/control-center.css
+
+Özet: AGFO oyları ve Arena sırası ayrı gösterilir. Genel liste, tüm modeller ve arama seçenekleri. Arena kaynağı https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset (CC BY 4.0, text_style_control, overall). Sürüm adları eşleştirilir. Varsayılan varyant yoksa en çok oy alan ayar gösterilir. AGFO oyları önceliklidir. Diğer puanlar Tercih (ArtificialWatch Arena yüzdeliği) veya Arena (tam liste) göreli endeksidir. Önceki doğrudan puana +0,1 eklenir. Aynı seri yoksa aynı sınıfta önceki model seçilir. 1 üst, 2 dengeli, 3 ekonomik. Bilinmeyen yeni adlarda en yakın fiyatlı sınıf yaklaşık olarak işaretlenir.
+
+Tarih: 2026-12-13
+Eski Versiyon: 17.26.0
+Yeni Versiyon: 17.27.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php, revision.json, regression.json, revision.txt, tracker.json, README.md, readme.txt, includes/class-model-batch-scanner.php, includes/class-model-catalog.php, includes/live-metrics.php, includes/user-value.php, tests/user-value-tests.php, includes/partials/modal.php, includes/ajax/class-data.php, assets/js/script.js, assets/js/control-center-boards.js, assets/css/control-center.css
+
+Özet: Fayda puanı 10 üzerindendir. Önce AGFO yönetici oyları, sonra Arena tercih yüzdeliği / 10 kullanılır. Yeni sürümde ikisi de yoksa aynı serinin bir önceki gerçek puanına 0,1 eklenir. Tahminler zincirlenmez. Oylar sağlayıcı, model ve kullanıcı bazında tutulur.
+
+Tarih: 2026-12-13
+Eski Versiyon: 17.25.0
+Yeni Versiyon: 17.26.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php, revision.json, regression.json, revision.txt, tracker.json, README.md, readme.txt, includes/class-model-batch-scanner.php, includes/class-model-catalog.php, includes/live-metrics.php, tests/metrics-router-tests.php, assets/js/script.js, assets/js/control-center-boards.js
+
+Özet: OpenRouter Artificial Analysis Intelligence Index verisi, ArtificialWatch kaydı bulunmayan modelleri tamamlar. Bir model bir kez sayılır. Yüzdelik için eşit sıraların ortalaması kullanılır. Sağlayıcı kapsamı Model Intelligence ekranında gösterilir.
+
+Tarih: 2026-12-13
+Eski Versiyon: 17.24.0
+Yeni Versiyon: 17.25.0
+Değişiklik Tipi: MINOR
+Değişen Dosyalar: agfo-ai-manager.php, revision.json, regression.json, revision.txt, tracker.json, README.md, readme.txt, includes/class-model-batch-scanner.php, includes/functions.php, includes/class-model-intelligence.php, includes/class-model-catalog.php, includes/live-metrics.php, data/bench-index.json, tests/model-catalog-tests.php, includes/partials/modal.php, includes/ajax/class-data.php, assets/js/script.js, assets/js/control-center-boards.js
+
+Özet: Model puanları ArtificialWatch Bench Index verisinden, fiyatlar sağlayıcıdan veya models.dev üzerinden günlük alınır. Eşleşmeyen model puansız seçilebilir. İsteğe bağlı tekli test sonuçları ayrıca gösterilir.
+
 Tarih: 2026-12-06
 Eski Versiyon: 17.23.0
 Yeni Versiyon: 17.24.0

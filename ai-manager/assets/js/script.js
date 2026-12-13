@@ -30,6 +30,20 @@
                 self.syncDraftSummary();
             });
 
+            $(document).on('click','#agfo-v-save',function(){
+                var provider=$('#qs-provider').val(),model=$('#qs-model').val(),vote=$('#agfo-v-input').val();
+                if(!model||!vote){self.toast('Önce bir model ve puan seçin.','error');return;}
+                var btn=$(this).prop('disabled',true);
+                $.post(agfoConfig.ajaxurl,{action:'agfo_value_vote',nonce:agfoConfig.nonce,provider:provider,model:model,vote:vote})
+                .done(function(r){
+                    if(!r.success){self.toast('Oy kaydedilemedi.','error');return;}
+                    if(provider===$('#qs-provider').val()){
+                        self.currentModels.forEach(function(m){if(m.id && r.data[m.id])m.value_rating=r.data[m.id];});
+                        self.renderModels(self.currentModels,$('#qs-model').val());
+                    }
+                    self.toast(vote==='remove'?'Oyunuz kaldırıldı.':'Oyunuz kaydedildi.','success');
+                }).fail(function(){self.toast('Oy kaydedilemedi.','error');}).always(function(){btn.prop('disabled',false);});
+            });
             // NEW 17.0.0: model table interactions.
             $(document).on('click', '#qs-model-list .ax-row', function () {
                 self.selectModel(String($(this).data('model') || ''), $(this));
@@ -37,7 +51,7 @@
             $(document).on('keydown', '#qs-model-list', function (e) {
                 self.listKeydown(e);
             });
-            $(document).on('change', '#qs-hide-unusable', function () {
+            $(document).on('change', '#qs-hide-unusable, #agfo-all-variants', function () {
                 self.applyAllFilters();
             });
             // NEW 17.1.0: newest-first and other sort modes.
@@ -324,6 +338,7 @@
         },
 
         renderModels: function (models, selected) {
+            $('#agfo-value-bar').toggle(!!models?.length);
             this.currentModels = Array.isArray(models) ? models.slice() : [];
 
             if (!models || !models.length) {
@@ -344,7 +359,7 @@
                 if (!id) return;
 
                 var ctx   = window.AGFO.normalizeContext(typeof m === 'string' ? '32k' : (m.context || '32k'));
-                var score = typeof m === 'string' ? '' : (m.rank_score || m.score || '');
+                var score = typeof m === 'string' ? '' : (m.rank_score ?? m.score ?? '');
                 var tier  = typeof m === 'string' ? '' : (m.tier  || '');
                 var price = typeof m === 'string' ? '' : (m.price_label || '');
                 var fp    = typeof m === 'string' ? null : (m.fp !== undefined && m.fp !== null ? m.fp : null);
@@ -388,10 +403,13 @@
 
                 html += '<option value="' + window.AGFO.escAttr(id) + '"' + sel +
                     ' data-context="'       + window.AGFO.escAttr(ctx)   + '"' +
+                    ' data-value-meta="'+window.AGFO.escAttr(JSON.stringify(m.value_rating||{}))+'"'+
+                    ' data-tokens="'+window.AGFO.escAttr(m.context_tokens||'')+'"'+
                     ' data-tier="'          + window.AGFO.escAttr(tier)   + '"' +
                     ' data-score="'         + window.AGFO.escAttr(score)  + '"' +
                     ' data-price="'         + window.AGFO.escAttr(price)  + '"' +
                     ' data-fp="'            + window.AGFO.escAttr(fp !== null ? fp : '') + '"' +
+                    ' data-test-ms="' + window.AGFO.escAttr(m.duration_ms||'') + '"' +
                     ' data-speed-score="'   + window.AGFO.escAttr(speedScore) + '"' +
                     ' data-endpoint-type="' + window.AGFO.escAttr(endpointType) + '"' +
                     ' data-supports-chat="' + window.AGFO.escAttr(supportsChat ? '1' : '0') + '"' +
@@ -438,19 +456,11 @@
                 var lower = String(id).toLowerCase();
                 var supportsChat = typeof m === 'string' ? true : (m.supports_chat !== false);
                 var compatLevel = typeof m === 'string' ? 'ok' : String(m.compatibility_level || 'ok').toLowerCase();
-                var speed = typeof m === 'string' ? null : (m.speed_score !== undefined && m.speed_score !== null ? Number(m.speed_score) : null);
-
+                var measured = m && ((m.local_check && m.local_check.ms != null) || m.duration_ms > 0);
                 var route = typeof m === 'string' ? 'chat' : String(m.transport_route || '');
                 if ((!supportsChat && route !== 'responses_bridge') || compatLevel === 'blocked') incompatible++;
 
-                if (speed !== null && !isNaN(speed)) {
-                    if (speed >= 86) ultra++;
-                    else if (speed >= 54) fast++;
-                } else if (/mini|instant|flash|turbo/.test(lower)) {
-                    ultra++;
-                } else if (/fast/.test(lower)) {
-                    fast++;
-                }
+                if (measured) ultra++; else fast++;
             });
 
             $('#speed-total').text((models || []).length);
@@ -533,6 +543,8 @@
             var reasoningOnly = $('#qs-reasoning').is(':checked');
             var hideUnusable = $('#qs-hide-unusable').is(':checked');
             var $rows = $('#qs-model-list .ax-row');
+            var folded=0,all=$('#agfo-all-variants').is(':checked')||!!q;
+            var ids=new Set($('#qs-model option').map(function(){return String(this.value).toLowerCase();}).get());
             var rowByIndex = {};
             $rows.each(function () { rowByIndex[this.getAttribute('data-index')] = this; });
 
@@ -574,6 +586,11 @@
                     show = false;
                 }
 
+                if(show&&!all&&!$opt.is(':selected')){
+                    var root=id.replace(/-\d{4}-\d{2}-\d{2}$/,'');
+                    var variant=(root!==id&&ids.has(root)) || /^(openai\/)?gpt-.*-healthcare$|^(openai\/)?gpt-live-|:batch$/.test(id);
+                    if(variant){show=false;folded++;}
+                }
                 this.style.display = show ? '' : 'none';
                 if (rowByIndex[optIndex]) rowByIndex[optIndex].hidden = !show;
 
@@ -581,6 +598,7 @@
             });
 
             $('#model-count').text(visible);
+            $('#agfo-fold-count').text(folded?folded+' özel veya tarihli sürüm gizli':(q?'Tüm sürümlerde arama':''));
             $('#qs-model-list .ax-empty-filter').remove();
             if ($rows.length && !visible) {
                 $('#qs-model-list').append('<li class="ax-empty ax-empty-filter"><strong>Filtreyle eşleşen model yok</strong>Marka, bağlam veya arama filtresini gevşetin.</li>');
@@ -715,17 +733,17 @@
             var score = Number(data.final_score || 0);
             var tier = data.tier || '-';
             var sources = data.sources || {};
-            var labels = { lmsys: 'LMSYS', openllm: 'OpenLLM', artificialanalysis: 'Artificial Analysis' };
+            var labels = {arena:'LMArena',livebench:'LiveBench',simplebench:'SimpleBench',aa:'Artificial Analysis',vals:'Vals',epoch:'Epoch',llmscore:'LLMScore'};
             var sourceHtml = '';
 
-            Object.keys(labels).forEach(function (key) {
+            Object.keys(sources).forEach(function (key) {
                 if (sources[key] === undefined || sources[key] === null) return;
-                sourceHtml += '<div class="agfo-score-source"><strong>' + window.AGFO.escHtml(Math.round(Number(sources[key]))) + '</strong><span>' + window.AGFO.escHtml(labels[key]) + '</span></div>';
+                sourceHtml += '<div class="agfo-score-source"><strong>' + window.AGFO.escHtml(Math.round(Number(sources[key]))) + '</strong><span>' + window.AGFO.escHtml(labels[key]||key) + '</span></div>';
             });
 
             var html = '<div class="agfo-score-hero">' +
-                '<div class="agfo-score-number">' + this.escHtml(Math.round(score)) + '<small>Tier ' + this.escHtml(tier) + '</small></div>' +
-                '<div><div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:8px;">Birleşik benchmark puanı</div>' +
+                '<div class="agfo-score-number">' + this.escHtml(score) + '<small>Yüzdelik</small></div>' +
+                '<div><div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:8px;">'+this.escHtml(data.note||data.source||'Benchmark')+'</div>' +
                 '<div class="agfo-score-source-grid">' + (sourceHtml || '<div style="color:#94a3b8;font-size:10px;">Kaynak kırılımı yok.</div>') + '</div></div>' +
                 '</div>';
 
@@ -743,8 +761,8 @@
             $('#benchmark-model-name').text(model);
             if (score !== undefined && score !== null && score !== '') {
                 var html = '<div class="agfo-score-hero">' +
-                    '<div class="agfo-score-number">' + this.escHtml(score) + '<small>Tier ' + this.escHtml(tier || '-') + '</small></div>' +
-                    '<div><div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:6px;">AGFO model sıralama puanı</div>' +
+                    '<div class="agfo-score-number">' + this.escHtml(score) + '<small>Yüzdelik</small></div>' +
+                    '<div><div style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:6px;">Benchmark yüzdeliği</div>' +
                     '<div style="font-size:10px;color:#64748b;line-height:1.5;">' + this.escHtml(message || 'Kaynak benchmark kırılımı bulunamadı.') + ' Liste sıralama puanı gösteriliyor.</div></div>' +
                     '</div>';
                 $('#score-content').html(html);
@@ -980,8 +998,10 @@
 
             if (mode === 'name') {
                 list.sort(function (a, b) { return idOf(a).localeCompare(idOf(b)); });
+            } else if(mode==='arena'){
+                list.sort((a,b)=>(a.value_rating?.arena?.rank??Infinity)-(b.value_rating?.arena?.rank??Infinity)||idOf(a).localeCompare(idOf(b)));
             } else if (mode === 'score') {
-                list.sort(function (a, b) { return num(field(b, 'rank_score')) - num(field(a, 'rank_score')) || idOf(a).localeCompare(idOf(b)); });
+                list.sort(function (a, b) { return num(b.value_rating?.score??-1) - num(a.value_rating?.score??-1) || idOf(a).localeCompare(idOf(b)); });
             } else if (mode === 'price') {
                 var price = function (m) {
                     var i = field(m, 'in_price'), o = field(m, 'out_price');
@@ -1029,16 +1049,13 @@
             if (route === 'responses_bridge') b.push(['is-bridge', 'Responses köprüsü', 'Chat isteği otomatik olarak /v1/responses ucuna çevrilir']);
             else if (route === 'unavailable') b.push(['is-bad', 'Erişim yok', 'Sağlayıcı bu modele erişimi reddetti; istekler yedek modele gider']);
             else if (this.isUnusable($opt)) b.push(['is-bad', 'Chat dışı', 'Metin chat modeli değil']);
-            else b.push(['is-ok', 'Hazır', 'Chat Completions ile çalışır']);
+            else if ($opt.data('probe-status')==='completed') b.push(['is-ok','Test edildi','Geçmiş uyumluluk testi tamamlandı']);
 
             if (String($opt.data('is-new')) === '1' && !this.isUnusable($opt)) {
                 var rel = Number($opt.data('released') || 0);
                 b.unshift(['is-new', 'Yeni', rel ? 'Yayın: ' + new Date(rel * 1000).toLocaleDateString('tr-TR') : 'Ailesinin en yeni sürümü']);
             }
 
-            if (String($opt.data('sampling')) === 'provider_default' && !this.isUnusable($opt)) {
-                b.push(['is-auto', 'Temp otomatik', 'Bu model yalnız sağlayıcı varsayılanını kabul eder; temperature ve top_p gönderilmeden önce kaldırılır']);
-            }
             if (String($opt.data('docx-allowed')) === '0' && !this.isUnusable($opt)) {
                 b.push(['is-warn', 'DOCX yok', 'DOCX üretimine uygun işaretlenmedi']);
             }
@@ -1061,10 +1078,12 @@
                 var inP = $opt.data('in-price');
                 var outP = $opt.data('out-price');
                 var price = (inP !== '' && inP !== undefined) ? self.fmtUsd(inP) + (outP !== '' && outP !== undefined ? ' · ' + self.fmtUsd(outP) : '') : String($opt.data('price') || '');
-                var speed = self.speedWord($opt.data('speed-score'));
+                var speed = $opt.data('test-ms') ? $opt.data('test-ms')+' ms' : '';
                 var tier = String($opt.data('tier') || '');
-                var score = String($opt.data('score') || '');
-                var probed = String($opt.data('probe-status')) === 'completed';
+                var rating=$opt.data('value-meta')||{};
+                var arena=rating.arena; var score=rating.score==null?'':Number(rating.score).toFixed(2).replace('.',','); // CHANGED 17.30.0: iki ondalık
+                var tokens=Number($opt.data('tokens')||0);
+                var ctxText=tokens?tokens.toLocaleString('tr-TR'):'—';
                 var routerLabel = String($opt.data('router-label') || ''); // NEW 17.21.0
                 var unusable = self.isUnusable($opt);
                 var isSel = id === selected;
@@ -1077,12 +1096,12 @@
                     (unusable ? ' aria-disabled="true"' : '') +
                     ' data-index="' + idx + '" data-model="' + self.escAttr(id) + '">' +
                     '<span class="ax-radio" aria-hidden="true"></span>' +
-                    '<span class="ax-name" title="' + self.escAttr(id) + '">' + self.escHtml(id.replace('models/', '')) + (routerLabel ? '<small>' + self.escHtml(routerLabel) + '</small>' : (probed ? '<small>test edildi</small>' : '')) + '</span>' +
-                    '<span class="ax-cell ax-col-ctx"><span class="ax-ctx"><span class="ax-ctx-dot" style="background:' + (ctxColor[ctx] || '#c9d1f6') + '"></span>' + self.escHtml(ctxLabel[ctx] || ctx) + '</span></span>' +
+                    '<span class="ax-name" title="' + self.escAttr(id) + '">' + self.escHtml(id.replace('models/', '')) + (routerLabel ? '<small>' + self.escHtml(routerLabel) + '</small>' : '') + '</span>' +
+                    '<span class="ax-cell ax-col-ctx"><span class="ax-ctx"><span class="ax-ctx-dot" style="background:' + (ctxColor[ctx] || '#c9d1f6') + '"></span>' + self.escHtml(ctxText) + '</span></span>' +
                     '<span class="ax-cell ax-col-price is-num">' + (price ? self.escHtml(price) : '<span class="ax-muted">—</span>') + '</span>' +
-                    '<span class="ax-cell ax-col-speed">' + (speed ? self.escHtml(speed) : '<span class="ax-muted">—</span>') + '</span>' +
-                    '<span class="ax-cell ax-col-score is-num">' + (score !== '' ? '<span class="ax-tier">' + self.escHtml(tier) + ' <b>' + self.escHtml(score) + '</b></span>' : '<span class="ax-muted">—</span>') + '</span>' +
-                    '<span class="ax-badges">' + badges + '</span>' +
+                    '<span class="ax-cell ax-col-speed" title="'+self.escAttr(rating.rank_text||'Arena kaydı yok')+'">'+(arena?'<b>'+Number(arena.votes).toLocaleString('tr-TR')+'</b><small>oy</small>':'—')+'</span>' +
+                    '<span class="ax-cell ax-col-score is-num" title="'+self.escAttr(rating.detail||'')+'">'+(score?'<b>'+self.escHtml(score)+'</b><small class="ax-value-'+self.escAttr(rating.type)+'">'+self.escHtml(rating.source)+'</small>':'<span class="ax-muted">—</span>')+'</span>' +
+                    '<span class="ax-badges">' + (rating.class?'<span class="ax-badge" title="AGFO sınıfı">'+(rating.approx?'≈ ':'')+Number(rating.class)+'. sınıf</span>':'')+badges + '</span>' +
                     '</li>';
             });
 
@@ -1107,6 +1126,10 @@
 
         syncSelection: function () {
             var val = $('#qs-model').val() || '';
+            var rating=$('#qs-model option:selected').data('value-meta')||{};
+            $('#agfo-v-name').text(val||'Model seçin');
+            $('#agfo-v-note').text((rating.source?rating.source+' · ':'')+(rating.detail||'')+(rating.type==='arena'&&rating.source==='Tercih'&&rating.arena?' · Tam liste #'+rating.arena.rank+'/'+rating.arena.total:''));
+            $('#agfo-v-input').val(rating.mine||'').find('[value=remove]').prop('disabled',!rating.mine);
             var $rows = $('#qs-model-list .ax-row');
             $rows.removeClass('is-selected').attr('aria-selected', 'false');
             var $sel = $rows.filter(function () { return String($(this).data('model')) === val; });

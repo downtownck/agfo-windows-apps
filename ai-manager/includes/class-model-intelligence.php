@@ -90,27 +90,7 @@ class AGFO_AIM_Model_Intelligence {
         $caps = function_exists( 'agfo_get_model_capabilities' ) ? agfo_get_model_capabilities( $provider, $model ) : array();
         if ( ! is_array( $caps ) ) $caps = array();
 
-        $ranking = self::find_ranking_info( $data, $provider, $model );
-        $pricing = self::find_price_info( $data, $provider, $model );
-
-        $benchmark = isset( $ranking['score'] ) ? (int) $ranking['score'] : ( function_exists( 'agfo_rank_model' ) ? (int) agfo_rank_model( $provider, $model ) : 50 );
-        $tier = $ranking['tier'] ?? ( function_exists( 'agfo_model_tier_from_score' ) ? agfo_model_tier_from_score( $benchmark ) : 'D' );
-        $input_price = self::price_value( $pricing, array( 'input_price_per_1m', 'input_per_1m', 'input_price' ) );
-        $output_price = self::price_value( $pricing, array( 'output_price_per_1m', 'output_per_1m', 'output_price' ) );
-        $price_label = (string) ( $pricing['price_label'] ?? $ranking['price_label'] ?? '' );
-
-        if ( ! is_numeric( $input_price ) || ! is_numeric( $output_price ) ) {
-            $parsed = self::parse_price_label( $price_label );
-            if ( ! is_numeric( $input_price ) && isset( $parsed['input'] ) ) $input_price = $parsed['input'];
-            if ( ! is_numeric( $output_price ) && isset( $parsed['output'] ) ) $output_price = $parsed['output'];
-        }
-        if ( is_numeric( $input_price ) && ! is_numeric( $output_price ) ) $output_price = (float) $input_price;
-
-        $cost_score = self::cost_score( is_numeric( $input_price ) ? (float) $input_price : null, is_numeric( $output_price ) ? (float) $output_price : null );
-        $speed_score = self::speed_score( array_merge( $caps, $saved_intel ) );
-        $fp_score = isset( $ranking['fp'] ) ? (int) $ranking['fp'] : (int) round( ( $benchmark * 0.55 ) + ( $cost_score * 0.30 ) + ( $speed_score * 0.15 ) );
-        $final = (int) round( ( $benchmark * 0.50 ) + ( $fp_score * 0.30 ) + ( $speed_score * 0.10 ) + ( $cost_score * 0.10 ) );
-
+        $metrics=AGFO_AIM_Metrics::details($provider,$model);
         $base = array(
             'provider'                => $provider,
             'id'                      => $model,
@@ -123,53 +103,12 @@ class AGFO_AIM_Model_Intelligence {
             'compatibility_level'     => (string) ( $caps['compatibility_level'] ?? 'unknown' ),
             'compatibility_notes'     => $caps['compatibility_notes'] ?? array(),
             'probe_status'            => (string) ( $caps['probe_status'] ?? 'not_tested' ),
-            'benchmark_score'         => max( 0, min( 100, $benchmark ) ),
-            'tier'                    => (string) $tier,
-            'speed_score'             => max( 0, min( 100, $speed_score ) ),
-            'cost_score'              => max( 0, min( 100, $cost_score ) ),
-            'fp_score'                => max( 0, min( 100, $fp_score ) ),
-            'final_agfo_score'        => max( 0, min( 100, $final ) ),
-            'recommendation_label'    => self::recommendation_label( $final, $cost_score, $speed_score, $caps ),
-            'input_price_per_1m'      => is_numeric( $input_price ) ? (float) $input_price : null,
-            'output_price_per_1m'     => is_numeric( $output_price ) ? (float) $output_price : null,
-            'currency'                => (string) ( $pricing['currency'] ?? 'USD' ),
-            'price_label'             => $price_label,
-            'price_source'            => (string) ( $pricing['_source'] ?? $ranking['_source'] ?? 'unknown' ),
-            'price_updated_at'        => (string) ( $pricing['price_updated_at'] ?? $pricing['updated_at'] ?? '' ),
+            'currency'                => 'USD',
             'updated_at'              => current_time( 'mysql' ),
             'capability_source'       => (string) ( $caps['capability_source'] ?? 'default_unknown' ),
         );
 
-        // NEW 17.20.0 / CHANGED 17.21.0: router ve Fusion buket modelleri (FreeLLMAPI, OpenRouter)
-        // tek bir modelin skoruyla degil, listenin basinda onerilen secim olarak gosterilir.
-        $router = function_exists( 'agfo_router_model_info' ) ? agfo_router_model_info( $provider, $model ) : null;
-        if ( null !== $router ) {
-            $score = (int) $router['score'];
-            $free  = ! empty( $router['free'] );
-            $base = array_merge( $base, array(
-                'supports_chat'        => true,
-                'endpoint_type'        => 'chat',
-                'docx_allowed'         => true,
-                'compatibility_level'  => 'ok',
-                'compatibility_notes'  => array( (string) $router['label'] ),
-                'benchmark_score'      => $score,
-                'tier'                 => 'S',
-                'speed_score'          => max( 80, (int) $base['speed_score'] ),
-                'cost_score'           => $free ? 100 : (int) $base['cost_score'],
-                'fp_score'             => min( 100, $score + 1 ),
-                'final_agfo_score'     => min( 100, $score + 1 ),
-                'recommendation_label' => $score >= 96 ? 'Best AGFO Choice' : 'Balanced',
-                'router'               => true,
-            ) );
-            if ( $free ) {
-                $base['input_price_per_1m']  = 0.0;
-                $base['output_price_per_1m'] = 0.0;
-                $base['price_label']         = 'Free';
-                $base['price_source']        = 'router';
-            }
-        }
-
-        return array_merge( $base, $saved_intel, $base );
+        return array_merge($saved_intel,$base,$metrics);
     }
 
     public static function get_compatible_models( array $args = array() ): array {
@@ -180,14 +119,20 @@ class AGFO_AIM_Model_Intelligence {
             if ( ! empty( $args['chat_only'] ) && empty( $row['supports_chat'] ) ) continue;
             if ( ! empty( $args['docx_only'] ) && empty( $row['docx_allowed'] ) ) continue;
             if ( ! empty( $args['temperature_required'] ) && empty( $row['supports_temperature'] ) ) continue;
-            if ( isset( $args['min_score'] ) && (int) $row['final_agfo_score'] < (int) $args['min_score'] ) continue;
+            if ( isset( $args['min_score'] ) && ($row['final_agfo_score']===null || $row['final_agfo_score'] < (float) $args['min_score']) ) continue;
             $out[] = $row;
         }
         usort( $out, function( $a, $b ) use ( $args ) {
-            $key = ! empty( $args['prefer_cheapest'] ) ? 'cost_score' : ( ! empty( $args['prefer_best_fp'] ) ? 'fp_score' : 'final_agfo_score' );
-            $av = (int) ( $a[ $key ] ?? 0 );
-            $bv = (int) ( $b[ $key ] ?? 0 );
-            return $av === $bv ? strcmp( (string) $a['id'], (string) $b['id'] ) : $bv <=> $av;
+            $cheap=!empty($args['prefer_cheapest']);
+            $key=!empty($args['prefer_best_fp'])?'fp_score':'final_agfo_score';
+            $metric=static function($row)use($cheap,$key){
+                if(!$cheap) return $row[$key]??null;
+                if(!isset($row['input_price_per_1m'],$row['output_price_per_1m'])) return null;
+                return -($row['input_price_per_1m']+$row['output_price_per_1m']);
+            };
+            $x=$metric($a); $y=$metric($b);
+            if(($x===null)!==($y===null)) return $x===null?1:-1;
+            return ($y<=>$x)?:strcmp($a['id'],$b['id']);
         } );
         return $out;
     }
@@ -286,7 +231,25 @@ class AGFO_AIM_Model_Intelligence {
         return self::write_data( $data );
     }
 
-    private static function send_probe( string $provider, string $model, bool $with_temp ): array {
+    public static function check_output(string $provider,string $model): array {
+        $x=random_int(13,57);
+        $y=random_int(61,98);
+        $prompt="Return only one JSON array with these four answers in order. 1) $x times $y as a number. 2) Number of whole crates holding 7 items each from $y items, excluding partial crates. 3) Extract only the overdue batch IDs as one comma-separated string sorted alphabetically. Data: B:overdue, A:valid, C:overdue. 4) Translate the Turkish month name Aralık into English.";
+        $start=microtime(true);
+        $resp=self::send_probe($provider,$model,false,$prompt);
+        $ms=(int)round((microtime(true)-$start)*1000);
+        $text=$resp['text']??'';
+        if($text==='') return [];
+        $answers=json_decode(trim($text),true);
+        $expected=[$x*$y,intdiv($y,7),'B,C','December'];
+        $hits=0;
+        if(is_array($answers) && array_keys($answers)===[0,1,2,3] && substr(ltrim($text),0,1)==='['){
+            foreach($expected as $i=>$value) if($answers[$i]===$value) $hits++;
+        }
+        return ['hits'=>$hits,'total'=>count($expected),'ms'=>$ms,'date'=>gmdate('Y-m-d H:i')];
+    }
+
+    private static function send_probe( string $provider, string $model, bool $with_temp, string $task='' ): array {
         $registry = function_exists( 'agfo_api_registry' ) ? agfo_api_registry() : array();
         if ( empty( $registry[ $provider ] ) ) return array( 'ok' => false, 'message' => 'Provider bulunamadı: ' . $provider );
         $key = function_exists( 'agfo_get_api_key' ) ? agfo_get_api_key( $provider ) : '';
@@ -319,8 +282,19 @@ class AGFO_AIM_Model_Intelligence {
         }
 
         $probe_timeout = ( $provider === 'nvidia' || $provider === 'freellmapi' ) ? 75 : 45; // CHANGED 17.17.0: freellmapi // CHANGED 16.1.0: NIM kuyrugu icin genis pay
+        if($task!==''){
+            if($provider==='gemini'){
+                $body['contents'][0]['parts'][0]['text']=$task;
+                $body['generationConfig']['maxOutputTokens']=1024;
+            }else{
+                $body['messages'][0]['content']=$task;
+                $body[$provider==='openai'||isset($body['max_completion_tokens'])?'max_completion_tokens':'max_tokens']=1024;
+                if(isset($body['max_completion_tokens'])) unset($body['max_tokens']);
+                unset($body['reasoning_effort']);
+            }
+        }
         $runner = function() use ( $url, $headers, $body, $probe_timeout ) {
-            return wp_remote_post( $url, array( 'timeout' => $probe_timeout, 'sslverify' => true, 'headers' => $headers, 'body' => wp_json_encode( $body ) ) );
+            return wp_remote_post( $url, array( 'timeout' => $probe_timeout, 'redirection'=>0, 'sslverify' => true, 'headers' => $headers, 'body' => wp_json_encode( $body ) ) );
         };
         $res = function_exists( 'agfo_ai_manager_without_connector_guard' ) ? agfo_ai_manager_without_connector_guard( $runner ) : $runner();
         if ( is_wp_error( $res ) ) return array( 'ok' => false, 'message' => $res->get_error_message() );
@@ -340,6 +314,12 @@ class AGFO_AIM_Model_Intelligence {
             }
         }
         $json = json_decode( $raw, true );
+        if($task!==''){
+            if($code!==200 || !is_array($json) || in_array($json['choices'][0]['finish_reason']??'',['length','content_filter'],true)
+               || ($json['stop_reason']??'')==='max_tokens' || ($json['candidates'][0]['finishReason']??'')==='MAX_TOKENS') return [];
+            $text=$json['choices'][0]['message']['content']??$json['content'][0]['text']??$json['candidates'][0]['content']['parts'][0]['text']??'';
+            return ['text'=>is_string($text)?trim($text):''];
+        }
         if ( $code < 200 || $code >= 300 ) {
             $msg = $json['error']['message'] ?? $json['message'] ?? $raw;
             // CHANGED 17.0.0: a length stop proves the chat endpoint serves the model.
@@ -349,80 +329,6 @@ class AGFO_AIM_Model_Intelligence {
             return array( 'ok' => false, 'message' => wp_strip_all_tags( (string) $msg ), 'http_code' => $code );
         }
         return array( 'ok' => true, 'message' => strtoupper( $provider ) . ' OK', 'http_code' => $code );
-    }
-
-    private static function find_ranking_info( array $data, string $provider, string $model ): array {
-        $paths = array( array( 'rankings', $provider, $model ), array( 'ranking', $provider, $model ), array( 'benchmarks', $provider, $model ), array( 'benchmark', $provider, $model ) );
-        return self::first_array_path( $data, $paths );
-    }
-
-    private static function find_price_info( array $data, string $provider, string $model ): array {
-        $paths = array(
-            array( 'pricing_meta', $provider, $model ), array( 'prices', $provider, $model ), array( 'pricing', $provider, $model ),
-            array( 'model_prices', $provider, $model ), array( 'models_meta', $provider, $model ), array( 'rankings', $provider, $model ),
-        );
-        return self::first_array_path( $data, $paths );
-    }
-
-    private static function first_array_path( array $data, array $paths ): array {
-        foreach ( $paths as $path ) {
-            $node = $data;
-            foreach ( $path as $key ) {
-                if ( ! is_array( $node ) || ! array_key_exists( $key, $node ) ) { $node = null; break; }
-                $node = $node[ $key ];
-            }
-            if ( is_array( $node ) ) { $node['_source'] = implode( '.', $path ); return $node; }
-        }
-        return array();
-    }
-
-    private static function price_value( array $row, array $keys ) {
-        foreach ( $keys as $key ) if ( isset( $row[ $key ] ) && is_numeric( $row[ $key ] ) ) return (float) $row[ $key ];
-        return null;
-    }
-
-    private static function parse_price_label( string $label ): array {
-        if ( $label === '' ) return array();
-        if ( preg_match_all( '/([0-9]+(?:\.[0-9]+)?)/', $label, $m ) ) {
-            $out = array();
-            if ( isset( $m[1][0] ) ) $out['input'] = (float) $m[1][0];
-            if ( isset( $m[1][1] ) ) $out['output'] = (float) $m[1][1];
-            return $out;
-        }
-        return array();
-    }
-
-    private static function cost_score( $input, $output ): int {
-        if ( ! is_numeric( $input ) || ! is_numeric( $output ) ) return 50;
-        $avg = ( (float) $input + (float) $output ) / 2;
-        if ( $avg <= 0.15 ) return 100;
-        if ( $avg <= 0.50 ) return 92;
-        if ( $avg <= 1.00 ) return 84;
-        if ( $avg <= 3.00 ) return 72;
-        if ( $avg <= 8.00 ) return 58;
-        if ( $avg <= 20.00 ) return 42;
-        return 25;
-    }
-
-    private static function speed_score( array $meta ): int {
-        if ( isset( $meta['duration_ms'] ) && is_numeric( $meta['duration_ms'] ) ) {
-            $ms = (int) $meta['duration_ms'];
-            if ( $ms <= 1200 ) return 100;
-            if ( $ms <= 2500 ) return 86;
-            if ( $ms <= 5000 ) return 70;
-            if ( $ms <= 9000 ) return 54;
-            return 38;
-        }
-        return 65;
-    }
-
-    private static function recommendation_label( int $final, int $cost, int $speed, array $caps ): string {
-        if ( empty( $caps['supports_chat'] ) ) return 'Blocked';
-        if ( $final >= 88 && $cost >= 70 ) return 'Best AGFO Choice';
-        if ( $cost >= 90 ) return 'Budget Friendly';
-        if ( $speed >= 86 ) return 'Fast';
-        if ( $final >= 75 ) return 'Balanced';
-        return 'Usable';
     }
 
     private static function error_says_not_chat( string $message ): bool {
