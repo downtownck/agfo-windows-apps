@@ -1,5 +1,5 @@
 param(
- [Parameter(Mandatory=$true)][ValidateSet('driver-scan','driver-install','devices','drivers-list','driver-backup','app-scan','app-update','temp-preview','temp-clean','component-analyze','component-clean','health-scan','health-repair','system-info','restore-point','recycle-paths','driver-analyze','appx-list','appx-remove','phantom-list','phantom-remove','controller-list','controller-reset','bt-restart','tweak-read','tweak-write','dns-list','dns-flush','explorer-restart','vpn-status','hw-inventory','disk-health','pnp-list','pnp-action','overview','sensors','oem-info','nvidia-info','nvidia-uninstall','nvidia-remove-packages','sig-check','lenovo-scan','lenovo-install','dell-scan','dell-install','proc-list','proc-kill','svc-list','svc-action','startup-list','startup-set','net-scan','nic-speed-set','dns-bench','amd-diag','amd-backup','amd-remove-packages','amd-restore','hpia-drivers','driverstore-list','driverstore-delete','driverstore-export','vive-run','nvlog-status','nvlog-block','nvlog-unblock','nvlog-guard-on','nvlog-guard-off')][string]$Action,
+ [Parameter(Mandatory=$true)][ValidateSet('driver-scan','driver-install','devices','drivers-list','driver-backup','app-scan','app-update','temp-preview','temp-clean','component-analyze','component-clean','health-scan','health-repair','system-info','restore-point','recycle-paths','driver-analyze','appx-list','appx-remove','phantom-list','phantom-remove','controller-list','controller-reset','bt-restart','tweak-read','tweak-write','dns-list','dns-flush','explorer-restart','vpn-status','hw-inventory','disk-health','pnp-list','pnp-action','overview','sensors','oem-info','nvidia-info','nvidia-uninstall','nvidia-remove-packages','sig-check','lenovo-scan','lenovo-install','dell-scan','dell-install','proc-list','proc-kill','svc-list','svc-action','startup-list','startup-set','net-scan','nic-speed-set','dns-bench','amd-diag','amd-backup','amd-remove-packages','amd-restore','hpia-drivers','driverstore-list','driverstore-delete','driverstore-export','vive-run','nvlog-status','nvlog-block','nvlog-unblock','nvlog-guard-on','nvlog-guard-off','power-list','power-set','perf-on','perf-off','maint-sched-set','maint-sched-status','maint-sched-remove','maint-sched-run')][string]$Action,
  [string]$BackupPath = '',
  [string]$UpdateIds = '',
  [string]$Paths = '',
@@ -886,6 +886,97 @@ switch($Action) {
   Start-Sleep -Seconds 2
   if(-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) { Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') }
   Write-Output 'Gezgin yeniden baslatildi.'
+ }
+ 'power-list' {
+  # 4.9: guc planlari (powercfg /list, dile bagimsiz ayristirma Python tarafinda)
+  $o=(& powercfg.exe /list 2>&1 | Out-String)
+  EmitD ([ordered]@{type='power';text=$o;active=(PowerActive)})
+  Write-Output $o.Trim()
+ }
+ 'power-set' {
+  $a=@(ItemsFromB64 | ForEach-Object { [string]$_ })
+  if($a.Count -lt 1) { Write-Output 'Plan yok.'; exit 2 }
+  try { PowerSet $a[0].ToLower(); Write-Output ('Etkin guc plani: '+(PowerActive)) } catch { Write-Output ('Guc plani degistirilemedi: '+$_.Exception.Message); exit 1 }
+ }
+ 'perf-on' {
+  # 4.9: performans modu. ItemsB64: [hedef plan GUID, kapatilacak surec adi ...]. Once mevcut durum @@ ile bildirilir (geri donus icin).
+  $a=@(ItemsFromB64 | ForEach-Object { [string]$_ })
+  if($a.Count -lt 1) { Write-Output 'Plan yok.'; exit 2 }
+  $gb='HKCU:\Software\Microsoft\GameBar'
+  $prev=[ordered]@{type='perf-before';scheme=(PowerActive);allow='';auto=''}
+  try { $p=Get-ItemProperty -LiteralPath $gb -ErrorAction Stop; if($null -ne $p.AllowAutoGameMode) { $prev.allow=[string]$p.AllowAutoGameMode }; if($null -ne $p.AutoGameModeEnabled) { $prev.auto=[string]$p.AutoGameModeEnabled } } catch {}
+  EmitD $prev
+  $okPlan=$true
+  try { PowerSet $a[0].ToLower(); Write-Output ('Guc plani: '+(PowerActive)) } catch { $okPlan=$false; Write-Output ('Guc plani degistirilemedi: '+$_.Exception.Message) }
+  if(-not (Test-Path -LiteralPath $gb)) { New-Item -Path $gb -Force | Out-Null }
+  Set-ItemProperty -LiteralPath $gb -Name 'AllowAutoGameMode' -Type DWord -Value 1
+  Set-ItemProperty -LiteralPath $gb -Name 'AutoGameModeEnabled' -Type DWord -Value 1
+  Write-Output 'Oyun Modu acik.'
+  $prot=@('system','idle','registry','smss','csrss','wininit','winlogon','services','lsass','svchost','dwm','explorer','python','pythonw','powershell','pwsh','taskmgr')
+  $closed=@()
+  foreach($n in @($a | Select-Object -Skip 1)) {
+   if($n -notmatch '^[A-Za-z0-9][A-Za-z0-9 ._()+\-]{0,63}$' -or $prot -contains $n.ToLower()) { Write-Output ('Atlandi: '+$n); continue }
+   foreach($pr in @(Get-Process -Name $n -ErrorAction SilentlyContinue)) {
+    try { if($pr.MainWindowHandle -ne 0) { [void]$pr.CloseMainWindow(); if(-not $pr.WaitForExit(4000)) { Stop-Process -Id $pr.Id -Force -ErrorAction Stop } } else { Stop-Process -Id $pr.Id -Force -ErrorAction Stop }; $closed+=$n } catch { Write-Output ('Kapatilamadi: '+$n+' ('+$_.Exception.Message+')') }
+   }
+  }
+  $closed=@($closed | Sort-Object -Unique)
+  EmitD ([ordered]@{type='perf-on';closed=$closed;plan=(PowerActive);plan_ok=$okPlan})
+  Write-Output ('Kapatilan uygulamalar: '+$(if($closed.Count){$closed -join ', '}else{'yok'}))
+ }
+ 'perf-off' {
+  # ItemsB64: [onceki plan GUID, AllowAutoGameMode, AutoGameModeEnabled] ('' = deger yoktu, silinir)
+  $a=@(ItemsFromB64 | ForEach-Object { [string]$_ })
+  if($a.Count -lt 3) { Write-Output 'Geri donus bilgisi eksik.'; exit 2 }
+  try { if($a[0]) { PowerSet $a[0].ToLower(); Write-Output ('Guc plani geri alindi: '+(PowerActive)) } } catch { Write-Output ('Guc plani geri alinamadi: '+$_.Exception.Message) }
+  $gb='HKCU:\Software\Microsoft\GameBar'
+  foreach($pair in @(@('AllowAutoGameMode',$a[1]),@('AutoGameModeEnabled',$a[2]))) {
+   if($pair[1] -match '^\d+$') { if(-not (Test-Path -LiteralPath $gb)) { New-Item -Path $gb -Force | Out-Null }; Set-ItemProperty -LiteralPath $gb -Name $pair[0] -Type DWord -Value ([int]$pair[1]) }
+   else { Remove-ItemProperty -LiteralPath $gb -Name $pair[0] -ErrorAction SilentlyContinue }
+  }
+  Write-Output 'Oyun Modu onceki haline dondu.'
+ }
+ 'maint-sched-set' {
+  # ItemsB64: [betik yolu, gun (Monday..Sunday), saat SS:DD, kullanici]. Betik yalniz System Care'in kendi klasorunden kabul edilir.
+  RequireAdmin
+  $a=@(ItemsFromB64 | ForEach-Object { [string]$_ })
+  if($a.Count -lt 4) { Write-Output 'Eksik bilgi.'; exit 2 }
+  $root=[IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'AGFO\SystemCare\scheduled')).TrimEnd('\')
+  $sp=[IO.Path]::GetFullPath($a[0])
+  if(-not $sp.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($sp) -ne 'maint.ps1' -or -not (Test-Path -LiteralPath $sp)) { Write-Output ('Izin verilmeyen betik: '+$sp); exit 2 }
+  if(@('Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday') -notcontains $a[1]) { Write-Output 'Gecersiz gun.'; exit 2 }
+  if($a[2] -notmatch '^([01]\d|2[0-3]):[0-5]\d$') { Write-Output 'Gecersiz saat.'; exit 2 }
+  $user=$a[3]; if(-not $user) { $user=[Security.Principal.WindowsIdentity]::GetCurrent().Name }
+  $ps=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  $act=New-ScheduledTaskAction -Execute $ps -Argument ('-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+$sp+'"')
+  $trg=New-ScheduledTaskTrigger -Weekly -DaysOfWeek $a[1] -At ([datetime]::ParseExact($a[2],'HH:mm',$null))
+  $pr=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
+  $st=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 120) -MultipleInstances IgnoreNew
+  Register-ScheduledTask -TaskPath '\AGFO\' -TaskName 'System Care bakim' -Action $act -Trigger $trg -Principal $pr -Settings $st -Description 'AGFO System Care: haftalik bakim (temizlik / guncelleme)' -Force | Out-Null
+  Write-Output ('Zamanlanmis bakim kaydedildi: her {0} {1} ({2}).' -f $a[1],$a[2],$user)
+ }
+ 'maint-sched-status' {
+  $r=[ordered]@{type='maint-sched';installed=$false;enabled=$false;day='';time='';last_run='';next_run='';last_result=$null;user=''}
+  try {
+   $t=Get-ScheduledTask -TaskPath '\AGFO\' -TaskName 'System Care bakim' -ErrorAction Stop
+   $r.installed=$true; $r.enabled=([string]$t.State -ne 'Disabled'); $r.user=[string]$t.Principal.UserId
+   $tr=@($t.Triggers)[0]
+   if($tr) { try { $r.time=([datetime]$tr.StartBoundary).ToString('HH:mm') } catch {}; try { $r.day=(@($tr.DaysOfWeek) -join ',') } catch {} }
+   $i=$t | Get-ScheduledTaskInfo
+   if($i.LastRunTime -and $i.LastRunTime.Year -gt 2000) { $r.last_run=$i.LastRunTime.ToString('yyyy-MM-dd HH:mm') }
+   if($i.NextRunTime) { $r.next_run=$i.NextRunTime.ToString('yyyy-MM-dd HH:mm') }
+   $r.last_result=[int64]$i.LastTaskResult
+  } catch {}
+  EmitD $r
+  Write-Output $(if($r.installed){'Zamanlanmis bakim: kurulu, sonraki '+$r.next_run}else{'Zamanlanmis bakim kurulu degil.'})
+ }
+ 'maint-sched-remove' {
+  RequireAdmin
+  try { Unregister-ScheduledTask -TaskPath '\AGFO\' -TaskName 'System Care bakim' -Confirm:$false -ErrorAction Stop; Write-Output 'Zamanlanmis bakim kaldirildi.' } catch { Write-Output 'Zamanlanmis bakim zaten yok.' }
+ }
+ 'maint-sched-run' {
+  RequireAdmin
+  try { Start-ScheduledTask -TaskPath '\AGFO\' -TaskName 'System Care bakim' -ErrorAction Stop; Write-Output 'Bakim gorevi baslatildi; sonuc birkac dakika icinde "Durumu yenile" ile gorunur.' } catch { Write-Output ('Baslatilamadi: '+$_.Exception.Message); exit 1 }
  }
  'vpn-status' {
   # WireGuard tunel hizmetleri (WireGuardTunnel$<ad>) ve calisanlarin el sikisma / aktarim bilgisi (wg.exe yonetici ister).

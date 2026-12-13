@@ -92,3 +92,8 @@ Istege bagli, pakete dahil olmayan ve kullanicinin onayiyla WinGet uzerinden kur
 ViVeTool / ViVe (thebookisclosed) — https://github.com/thebookisclosed/ViVe
 Lisans: GPL-3.0. System Care ViVeTool'u kendi paketinde DAĞITMAZ: kullanıcı istediğinde resmi GitHub sürümü (v0.3.4,
 SHA-256 sabit) %LOCALAPPDATA%\AGFO\SystemCare\tools\vivetool klasörüne indirilir ve ayrı bir program olarak çalıştırılır.
+
+Czkawka (qarmin) — https://github.com/qarmin/czkawka
+Lisans: MIT. System Care Czkawka'yı kendi paketinde DAĞITMAZ: kullanıcı "Çift dosyalar" sayfasında tarama başlattığında resmi GitHub
+sürümünün komut satırı aracı (12.0.2, SHA-256 sabit) %LOCALAPPDATA%\AGFO\SystemCare\tools\czkawka klasörüne indirilir ve ayrı bir program
+olarak çalıştırılır. Silme işlemini Czkawka yapmaz; seçilen dosyaları System Care Geri Dönüşüm Kutusu'na taşır.

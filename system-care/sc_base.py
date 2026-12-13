@@ -42,6 +42,7 @@ import care_core as core  # noqa: E402
 import care_tweaks as tweaks  # noqa: E402
 import care_theme as theme  # noqa: E402
 import care_icons as icons  # noqa: E402
+import care_navicons as navicons  # noqa: E402
 import care_vpn as vpn  # noqa: E402
 import net_tools  # noqa: E402  (SuperTools: ag tarayici, ag testleri, SSH)
 import agfo_github_update as ghu  # noqa: E402
@@ -104,8 +105,8 @@ ACTIONS = {
  ],
 }
 # Sekme ici dugmelerin kullandigi diger care_tasks.ps1 eylemleri
-INTERNAL_PS_ACTIONS = ['nvlog-status','nvlog-block','nvlog-unblock','nvlog-guard-on','nvlog-guard-off','vive-run','driverstore-list','driverstore-delete','driverstore-export','amd-diag','amd-backup','amd-remove-packages','amd-restore','hpia-drivers','dns-bench','net-scan','nic-speed-set','proc-list','proc-kill','svc-list','svc-action','startup-list','startup-set','lenovo-scan','lenovo-install','dell-scan','dell-install','oem-info','nvidia-info','nvidia-uninstall','nvidia-remove-packages','sig-check','hw-inventory','disk-health','pnp-list','pnp-action','overview','sensors','vpn-status','tweak-read','tweak-write','dns-list','dns-flush','explorer-restart','controller-list','controller-reset','bt-restart','phantom-list','phantom-remove','appx-list','appx-remove','driver-analyze','driver-scan','driver-install','devices','drivers-list','driver-backup','app-scan','app-update','recycle-paths']
-ADMIN_ACTIONS = {'nvlog-block','nvlog-unblock','nvlog-guard-on','nvlog-guard-off','vive-run','driverstore-delete','driverstore-export','amd-backup','amd-remove-packages','amd-restore','hpia-drivers','nic-speed-set','svc-action','lenovo-install','dell-install','nvidia-uninstall','nvidia-remove-packages','pnp-action','controller-reset','bt-restart','phantom-remove','driver-install','driver-backup','component-analyze','component-clean','health-scan','health-repair','restore-point','sdio-scan','sdio-install'}
+INTERNAL_PS_ACTIONS = ['power-list','power-set','perf-on','perf-off','maint-sched-set','maint-sched-status','maint-sched-remove','maint-sched-run','nvlog-status','nvlog-block','nvlog-unblock','nvlog-guard-on','nvlog-guard-off','vive-run','driverstore-list','driverstore-delete','driverstore-export','amd-diag','amd-backup','amd-remove-packages','amd-restore','hpia-drivers','dns-bench','net-scan','nic-speed-set','proc-list','proc-kill','svc-list','svc-action','startup-list','startup-set','lenovo-scan','lenovo-install','dell-scan','dell-install','oem-info','nvidia-info','nvidia-uninstall','nvidia-remove-packages','sig-check','hw-inventory','disk-health','pnp-list','pnp-action','overview','sensors','vpn-status','tweak-read','tweak-write','dns-list','dns-flush','explorer-restart','controller-list','controller-reset','bt-restart','phantom-list','phantom-remove','appx-list','appx-remove','driver-analyze','driver-scan','driver-install','devices','drivers-list','driver-backup','app-scan','app-update','recycle-paths']
+ADMIN_ACTIONS = {'maint-sched-set','maint-sched-remove','maint-sched-run','nvlog-block','nvlog-unblock','nvlog-guard-on','nvlog-guard-off','vive-run','driverstore-delete','driverstore-export','amd-backup','amd-remove-packages','amd-restore','hpia-drivers','nic-speed-set','svc-action','lenovo-install','dell-install','nvidia-uninstall','nvidia-remove-packages','pnp-action','controller-reset','bt-restart','phantom-remove','driver-install','driver-backup','component-analyze','component-clean','health-scan','health-repair','restore-point','sdio-scan','sdio-install'}
 DANGER_TEXT = {
  'temp-clean':'7 günden eski Temp dosyaları kalıcı olarak silinir. Önizleme yapmanız önerilir.',
  'component-clean':'Windows bileşen deposu temizlenecek. Bu işlem zaman alabilir.',
@@ -611,13 +612,25 @@ class NavBook(tk.Frame):
         row.pack(fill='x', padx=6, pady=1)
         bar = tk.Frame(row, bg=NAV_BG, width=4)
         bar.pack(side='left', fill='y')
-        lab = tk.Label(row, text=text.strip(), bg=NAV_BG, fg=NAV_FG, font=('Segoe UI', 10), anchor='w', padx=12, pady=4, cursor='hand2')
+        img = self._nav_icon(text)
+        lab = tk.Label(row, text=('  ' + text.strip()) if img else text.strip(), image=img or '', compound='left', bg=NAV_BG, fg=NAV_FG,
+                       font=('Segoe UI', 10), anchor='w', padx=10, pady=4, cursor='hand2')
         lab.pack(side='left', fill='x', expand=True)
         for w in (row, bar, lab):
             w.bind('<Button-1>', lambda _e, i=idx: self.select(i))
             w.bind('<Enter>', lambda _e, i=idx: self._hover(i, True))
             w.bind('<Leave>', lambda _e, i=idx: self._hover(i, False))
-        self.pages.append({'frame': frame, 'title': text.strip(), 'row': row, 'bar': bar, 'lab': lab})
+        self.pages.append({'frame': frame, 'title': text.strip(), 'row': row, 'bar': bar, 'lab': lab, 'img': img})
+
+    def _nav_icon(self, text):
+        """4.9: renkli menu simgesi (Pillow + ImageTk yoksa simgesiz)."""
+        try:
+            from PIL import ImageTk
+            px = max(16, int(20 * getattr(self.winfo_toplevel(), 'scale', 1.0)))
+            im = navicons.render(text, px)
+            return ImageTk.PhotoImage(im, master=self) if im is not None else None
+        except Exception:                                          # noqa: BLE001  (simge yalniz susleme)
+            return None
 
     def _index(self, which):
         if isinstance(which, int):

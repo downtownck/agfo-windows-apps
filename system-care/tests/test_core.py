@@ -1633,6 +1633,56 @@ def vive_names_areas_notes():
 
 
 @test
+def power_sched_dupes_icons():
+    """4.9: guc plani ayristirma / performans modu girdisi, zamanlanmis bakim betigi, Czkawka komutu ve sonuc ayristirma, menu simgeleri."""
+    import care_power as pw, care_sched as sch, care_dupes as dp, care_navicons as ni, tempfile as _tf, pathlib as _pl
+    txt = ('Existing Power Schemes (* Active)\n-----------------------------------\n'
+           'Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced) *\n'
+           'Güç Düzeni GUID\'si: E9A42B02-D5DF-448D-AA00-03F14749EB61  (Nihai Performans)\nçöp satır\n')
+    plans = pw.parse_list(txt)
+    assert [p['guid'] for p in plans] == [pw.BALANCED, pw.ULTIMATE] and plans[0]['active'] and not plans[1]['active'], plans
+    assert pw.active(plans)['name'] == 'Balanced' and pw.perf_target(plans) == pw.ULTIMATE
+    assert pw.perf_target([{'guid': pw.HIGH}]) == pw.HIGH and pw.perf_target([]) == pw.ULTIMATE
+    assert pw.clean_procs('Teams, explorer, OneDrive.exe, svchost; teams, a&b, ' + 'x' * 70) == ['Teams', 'OneDrive']
+    assert pw.valid_guid(pw.HIGH) and not pw.valid_guid('x; rm') and pw.game_values_text(None) == '' and pw.game_values_text('1') == '1'
+    assert sch.clean_time('9:05') == '09:05'
+    for bad in ('24:00', '9:5', 'x'):
+        try:
+            sch.clean_time(bad); raise AssertionError(bad)
+        except ValueError:
+            pass
+    assert sch.safe_bb_options(['system.tmp', 'firefox.cookies', 'system.free_disk_space', 'deep_scan.tmp', 'kötü', 'system.tmp'],
+                               c.bb_is_risky) == ['system.tmp']
+    d = _pl.Path(_tf.mkdtemp())
+    scr = sch.build_script({'temp': True, 'bleachbit': "C:\\B'B\\bleachbit_console.exe", 'bb_options': ['system.tmp', 'kötü opt'], 'update': False}, d)
+    assert "'C:\\B''B\\bleachbit_console.exe'" in scr and "--clean 'system.tmp'" in scr and 'kötü' not in scr and 'upgrade' not in scr
+    assert 'last.json' in scr and 'AddDays(-7)' in scr
+    p = sch.write_script({'temp': False, 'bleachbit': '', 'update': True}, d)
+    assert p.name == 'maint.ps1' and p.read_bytes().startswith(b'\xef\xbb\xbf') and 'upgrade --all' in p.read_text(encoding='utf-8-sig')
+    assert sch.read_last(d) is None and sch.last_text(None) == 'Henüz çalışmadı.'
+    (d / 'scheduled' / 'last.json').write_text('{"finished":"x","steps":{"name":"update","ok":true,"text":"3 güncellendi"}}', encoding='utf-8')
+    assert '✓ Uygulama güncellemeleri: 3 güncellendi' in sch.last_text(sch.read_last(d))
+    cm = dp.cmd('cz.exe', ['C:\\Users\\a\\Belgeler', 'C:\\Windows\\System32', 'C:\\Program Files (x86)\\X'], 1024, 'o.json')
+    assert cm[:4] == ['cz.exe', 'dup', '-d', 'C:\\Users\\a\\Belgeler'] and cm.count('-d') == 1 and '-W' in cm and cm[cm.index('-C') + 1] == 'o.json'
+    try:
+        dp.cmd('cz.exe', ['C:\\Windows'], 1, 'o'); raise AssertionError('sistem klasoru')
+    except ValueError:
+        pass
+    js = {'10': [[{'path': 'b', 'size': 10, 'modified_date': 5, 'hash': 'h'}, {'path': 'a', 'size': 10, 'modified_date': 9, 'hash': 'h'}]],
+          '99': [[{'path': 'tek', 'size': 99, 'modified_date': 1}]], '50': [[{'path': 'x', 'size': 50, 'modified_date': 1}, {'path': 'y', 'size': 50, 'modified_date': 2}]]}
+    g = dp.parse_json(__import__('json').dumps(js))
+    assert [x['size'] for x in g] == [50, 10] and g[1]['files'][0]['path'] == 'a' and dp.parse_json('bozuk') == []
+    assert dp.auto_select(g, 'newest') == ['x', 'b'] and dp.auto_select(g, 'oldest') == ['y', 'a'] and dp.auto_select(g, 'shortest') == ['y', 'b']
+    assert dp.human(1536) == '1.5 KB' and dp.chunks(['a' * 10] * 5, limit=25) == [['a' * 10] * 2] * 2 + [['a' * 10]]
+    assert dp.SHA256 and len(dp.SHA256) == 64 and dp.URL.startswith('https://github.com/qarmin/czkawka/releases/download/')
+    im = ni.render('Temizlik', 20, font_path=False)
+    if im is not None:
+        assert im.size == (20, 20) and im.mode == 'RGBA'
+    assert ni.icon_for('Yok')[0] == ni.DEFAULT[0] and all(len(v) == 2 for v in ni.ICONS.values())
+    assert 'Çift dosyalar' in ni.ICONS and 'Güç ve performans' in ni.ICONS and 'Zamanlanmış bakım' in ni.ICONS
+
+
+@test
 def store_mode_and_generic():
     """4.8: Store kipi (AGFO_STORE / paket kimligi) guncelleyiciyi kapatir; uygulamada kisiye ozel sunucu, AI Manager ya da ornek alan adi yok."""
     assert c.store_package({'AGFO_STORE': '1'}) is True and c.store_package({'AGFO_STORE': '0'}) is False

@@ -21,6 +21,7 @@ class TweaksPage:
                    wraplength=int(1100 * self.scale)).pack(fill='x', padx=16, pady=(2, 4))
         bar = tk.Frame(f, bg=PANEL); bar.pack(fill='x', padx=16)
         self.btn(bar, 'Durumu oku', self.tw_read, 'ghost')
+        self.btn(bar, 'Gizlilik paketi…', self.tw_privacy_pack, 'go', action=False)
         tk.Label(bar, text='Ön ayar:', fg=FG, bg=PANEL).pack(side='left', padx=(6, 0))
         self.tw_preset = ttk.Combobox(bar, state='readonly', width=24, values=[p['name'] for p in tweaks.cat.PRESETS])
         self.tw_preset.pack(side='left', padx=6)
@@ -167,6 +168,16 @@ class TweaksPage:
         if need:
             extra.append('Gerekir: ' + need)
         self.tw_info.set('%s — %s%s' % (it['name'], it.get('desc', ''), ('   (' + '; '.join(extra) + ')') if extra else ''))
+
+    def tw_privacy_pack(self):
+        """4.9: guvenli gizlilik ayarlarinin tamami tek onayla (Gecmis'ten birebir geri alinir)."""
+        p = next((p for p in tweaks.cat.PRESETS if p['id'] == 'preset-privacy-pack'), None)
+        if not p:
+            return
+        self.tw_preset.set(p['name'])
+        self.tw_preset_info()
+        self.tw_pick_preset()
+        self.tw_apply('apply')
 
     def tw_preset_info(self):
         p = next((p for p in tweaks.cat.PRESETS if p['name'] == self.tw_preset.get()), None)

@@ -34,7 +34,10 @@
    "DNS yönetimi",
    "AMD",
    "Sürücü deposu",
-   "Windows özellikleri"
+   "Windows özellikleri",
+   "Çift dosyalar",
+   "Güç ve performans",
+   "Zamanlanmış bakım"
   ],
   "powershell_actions": [
    "amd-backup",
@@ -72,6 +75,10 @@
    "hw-inventory",
    "lenovo-install",
    "lenovo-scan",
+   "maint-sched-remove",
+   "maint-sched-run",
+   "maint-sched-set",
+   "maint-sched-status",
    "net-scan",
    "nic-speed-set",
    "nvidia-info",
@@ -84,10 +91,14 @@
    "nvlog-unblock",
    "oem-info",
    "overview",
+   "perf-off",
+   "perf-on",
    "phantom-list",
    "phantom-remove",
    "pnp-action",
    "pnp-list",
+   "power-list",
+   "power-set",
    "proc-kill",
    "proc-list",
    "recycle-paths",
@@ -857,6 +868,13 @@
    "purpose": "NVIDIA nvlog SSD yazma bekcisi: NVDisplay.Container yazma hizi olcumu (Win32_Process / PerfProc yedegi), 621.14/621.24 sorunlu, 621.35 kismi; Engelle = _nvtopps DisableLoad=1 + servis yeniden baslatma + nvlog.nvlgstg* silme, Geri al = anahtar silme; bekci: yalniz SYSTEM/Yonetici yazabilen %ProgramData%\\AGFO\\NvLogGuard, SYSTEM gorevi acilis+3dk ve 30 dk, esik asilinca engelle / ayar silinmisse yeniden uygula; Kaldir.cmd gorevi siler",
    "type": "unit+gui+windows",
    "script": "tests/test_core.py::nvlog_guard, tests/test_gui_nav.py (nvlog.*), tests/test_windows.py (nvlog-status)",
+   "required_for_package": true
+  },
+  {
+   "id": "SC-098",
+   "purpose": "4.9: zamanlanmis bakim (yalniz kendi betigi, gercek kayit/calistir/kaldir), guc planlari ve performans modu (onceki plan ve Oyun Modu birebir geri), Czkawka cift dosya (sabit SHA-256, sistem klasorleri haric, her gruptan bir dosya kalir, Geri Donusum), gizlilik paketi, CMX Flex temalari, renkli menu simgeleri",
+   "type": "unit+gui+windows",
+   "script": "tests/test_core.py::power_sched_dupes_icons, tests/test_gui_nav.py (power.*, perf.*, sched.*, dupes.*, privacy.pack, theme.cmx, nav.icons), tests/test_windows.py (power/perf/sched/dupes/navicons real)",
    "required_for_package": true
   }
  ]

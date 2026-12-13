@@ -72,6 +72,71 @@ check('ps.amd-diag', code == 0 and not bad and len(_ar) == 1 and isinstance(_ar[
 if _ar:
     check('amd.analyze_real', bool(_ca.analyze(_ar[0])), _ar[0])
 
+# 4.9: guc planlari, performans modu, zamanlanmis bakim, Czkawka cift dosya, renkli menu simgeleri (CI sanal makinesi)
+import base64 as _b9  # noqa: E402
+import care_power as _pw  # noqa: E402
+import care_sched as _sch  # noqa: E402
+import care_dupes as _dp  # noqa: E402
+import care_navicons as _ni  # noqa: E402
+def _it9(xs):
+    return _b9.b64encode(json.dumps([str(x) for x in xs]).encode('utf-8')).decode('ascii')
+def _d9(lines, typ):
+    return [json.loads(l[2:]) for l in lines if l.startswith('@@') and ('"%s"' % typ) in l]
+code, lines, bad = ps('power-list')
+_pl9 = _pw.parse_list((_d9(lines, 'power') or [{}])[-1].get('text', ''))
+check('power.list_real', code == 0 and not bad and _pl9 and _pw.active(_pl9) is not None, (code, lines[-8:]))
+_orig9 = (_pw.active(_pl9) or {}).get('guid', _pw.BALANCED)
+code, lines, bad = ps('perf-on', ItemsB64=_it9([_pw.HIGH, 'notepad']))
+_bf9 = (_d9(lines, 'perf-before') or [{}])[-1]
+code2, lines2, _b = ps('power-list')
+_now9 = _pw.active(_pw.parse_list((_d9(lines2, 'power') or [{}])[-1].get('text', '')))
+check('perf.on_real', code == 0 and _bf9.get('scheme') == _orig9 and _now9 and _now9['guid'] == _pw.HIGH, (code, _bf9, _now9, lines[-6:]))
+code, lines, bad = ps('perf-off', ItemsB64=_it9([_bf9.get('scheme') or _orig9, _bf9.get('allow', ''), _bf9.get('auto', '')]))
+code2, lines2, _b = ps('power-list')
+_now9 = _pw.active(_pw.parse_list((_d9(lines2, 'power') or [{}])[-1].get('text', '')))
+check('perf.off_real', code == 0 and _now9 and _now9['guid'] == _orig9, (code, _now9, lines[-6:]))
+_sp9 = _sch.write_script({'temp': True, 'bleachbit': '', 'update': False}, core.APP_DATA_DIR)
+_user9 = '%s\\%s' % (os.environ.get('USERDOMAIN', ''), os.environ.get('USERNAME', ''))
+code, lines, bad = ps('maint-sched-set', ItemsB64=_it9([_sp9, 'Sunday', '11:00', _user9]))
+code2, lines2, _b = ps('maint-sched-status')
+_ms9 = (_d9(lines2, 'maint-sched') or [{}])[-1]
+check('sched.set_real', code == 0 and _ms9.get('installed') and _ms9.get('time') == '11:00' and 'Sunday' in str(_ms9.get('day')), (code, _ms9, lines[-4:]))
+code, lines, bad = ps('maint-sched-set', ItemsB64=_it9([str(ROOT / 'care_tasks.ps1'), 'Sunday', '11:00', _user9]))
+check('sched.rejects_other_script', code != 0 and any('Izin verilmeyen' in l for l in lines), lines[-3:])
+try:
+    (core.APP_DATA_DIR / 'scheduled' / 'last.json').unlink()
+except OSError:
+    pass
+code, lines, bad = ps('maint-sched-run')
+_last9 = None
+for _i in range(40):
+    time.sleep(3)
+    _last9 = _sch.read_last(core.APP_DATA_DIR)
+    if _last9:
+        break
+check('sched.run_real', code == 0 and _last9 and _last9.get('ok') is True and 'Geçici dosyalar' in _sch.last_text(_last9), (code, _last9, lines[-4:]))
+code, lines, bad = ps('maint-sched-remove')
+code2, lines2, _b = ps('maint-sched-status')
+check('sched.remove_real', code == 0 and not (_d9(lines2, 'maint-sched') or [{}])[-1].get('installed'), lines2[-3:])
+try:
+    _cz = _dp.install(core.APP_DATA_DIR, core)
+    _dd = pathlib.Path(tempfile.mkdtemp())
+    (_dd / 'a').mkdir(); (_dd / 'b').mkdir()
+    _blob = os.urandom(300 * 1024)
+    for _n in ('a/kopya1.bin', 'b/kopya2.bin', 'b/kopya3.bin'):
+        (_dd / _n).write_bytes(_blob)
+    (_dd / 'a/tek.bin').write_bytes(os.urandom(300 * 1024))
+    _oj = _dd / 'sonuc.json'
+    _r9 = subprocess.run(_dp.cmd(_cz, [str(_dd)], 100 * 1024, _oj), capture_output=True, text=True, timeout=300)
+    _g9 = _dp.parse_json(_oj.read_text(encoding='utf-8')) if _oj.is_file() else []
+    check('dupes.czkawka_real', _r9.returncode == 0 and len(_g9) == 1 and len(_g9[0]['files']) == 3 and _g9[0]['wasted'] == 2 * 300 * 1024,
+          (_r9.returncode, _g9, _r9.stdout[-500:], _r9.stderr[-500:]))
+except Exception as _e:                                            # noqa: BLE001
+    check('dupes.czkawka_real', False, repr(_e))
+_im9 = _ni.render('Temizlik', 32)
+_cols9 = len({px[:3] for px in _im9.getdata() if px[3] > 200}) if _im9 is not None else 0
+check('navicons.emoji_color', _ni.emoji_font_path() and _im9 is not None and _cols9 > 12, (_ni.emoji_font_path(), _cols9))
+
 # 4.6: ViVeTool — gercek indirme (sabit SHA-256), sorgu, yedek + ac + sorgula + sifirla (CI sanal makinesi; zararsiz deneme ID'si)
 import care_vive as _vv  # noqa: E402
 import care_core as core  # noqa: E402
@@ -288,7 +353,7 @@ def idle(timeout=300):
 pump(1.0); idle()
 for i in range(len(app.tabs.pages)):
     app.tabs.select(i); pump(0.05)
-check('gui.all_pages', len(app.tabs.pages) == 31, len(app.tabs.pages))
+check('gui.all_pages', len(app.tabs.pages) == 34, len(app.tabs.pages))
 idle()
 app.tabs.select('Genel bakış'); pump(0.3)
 if not app.ov_loaded:

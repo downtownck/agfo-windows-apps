@@ -92,7 +92,7 @@ pump(1.0)
 idle()
 check('mode', (m.TB is not None) == (MODE == 'modern'), m.TB_STATE)
 titles = [p['title'] for p in app.tabs.pages]
-check('nav.pages', titles == ['Genel bakış', 'Motorlar', 'Temizlik', 'Bloatware', 'Dosya düzeni', 'İnce ayarlar', 'Windows özellikleri', 'Çalışan uygulamalar', 'Servisler', 'Başlangıç', 'Bakım ve sağlık', 'Programlar',
+check('nav.pages', titles == ['Genel bakış', 'Motorlar', 'Temizlik', 'Bloatware', 'Dosya düzeni', 'Çift dosyalar', 'İnce ayarlar', 'Windows özellikleri', 'Çalışan uygulamalar', 'Servisler', 'Başlangıç', 'Güç ve performans', 'Bakım ve sağlık', 'Zamanlanmış bakım', 'Programlar',
                               'Uygulama güncellemeleri', 'Uygulama kur', 'İnternet hızı', 'DNS yönetimi', 'VPN', 'Ağ tarayıcı', 'Ağ testleri', 'SSH sunucularım', 'SSH oturumları',
                               'Sistem özeti', 'Aygıt yöneticisi', 'Disk sağlığı', 'Sürücüler', 'Sürücü deposu', 'Üretici desteği', 'NVIDIA', 'AMD', 'Aygıt temizliği', 'Kol / Gamepad'], titles)
 check('nav.last_page', app.tabs.tab(app.tabs.current, 'text') == 'İnce ayarlar', app.tabs.current)
@@ -791,6 +791,108 @@ check('vive.clear_sel', not app.vv_sel and not app.vv_found.checked and not app.
 app.start = real_start4
 shot('vive')
 
+# ---- 4.9: guc ve performans, zamanlanmis bakim, cift dosyalar, gizlilik paketi, CMX Flex temalari, menu simgeleri
+_b9 = __import__('base64')
+_st9 = []
+_real9 = app.start
+app.start = lambda jobs, quiet=False: _st9.extend(jobs) or True
+def _items9(j):
+    return json.loads(_b9.b64decode(j.cmd[j.cmd.index('-ItemsB64') + 1]))
+for _mod in ('sc_power', 'sc_sched', 'sc_dupes', 'sc_tweaks'):
+    sys.modules[_mod].messagebox.askyesno = lambda *a, **k: True
+    sys.modules[_mod].messagebox.showinfo = lambda *a, **k: None
+    sys.modules[_mod].messagebox.showwarning = lambda *a, **k: _st9.append('warn')
+# guc planlari
+_pl = ('Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Dengeli) *\n'
+       'Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (Yüksek performans)\n')
+class _J9:
+    def __init__(self, data, code=0): self.data, self.code, self.lines = data, code, []
+app.tabs.select('Güç ve performans'); pump(0.2)
+app.pw_list()
+_st9[-1].on_done(_J9([{'type': 'power', 'text': _pl}]))
+check('power.list', set(app.pw_tree.get_children()) == {'381b4222-f694-41f0-9685-ff5bb260df2e', '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'}
+      and 'Dengeli' in app.pw_state.get())
+app.pw_set(sys.modules['care_power'].ULTIMATE)
+check('power.set', 'power-set' in _st9[-1].cmd and _items9(_st9[-1]) == ['e9a42b02-d5df-448d-aa00-03f14749eb61'])
+app.pw_procs.set('Teams, explorer, OneDrive.exe, kötü ad')
+app.pw_perf_on()
+_pj = _st9[-1]
+check('perf.on_cmd', 'perf-on' in _pj.cmd and _items9(_pj) == ['8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c', 'Teams', 'OneDrive'], _items9(_pj))
+_pj.on_done(_J9([{'type': 'perf-before', 'scheme': '381b4222-f694-41f0-9685-ff5bb260df2e', 'allow': '', 'auto': '0'},
+                 {'type': 'perf-on', 'closed': ['Teams']}]))
+_pm = app.settings.get('perf_mode') or {}
+check('perf.saved_before', _pm.get('active') and _pm.get('scheme') == '381b4222-f694-41f0-9685-ff5bb260df2e' and _pm.get('auto') == '0' and _pm.get('closed') == ['Teams'])
+app.pw_perf_off()
+_po = _st9[-1]
+check('perf.off_restores', 'perf-off' in _po.cmd and _items9(_po) == ['381b4222-f694-41f0-9685-ff5bb260df2e', '', '0'])
+_po.on_done(_J9([], 0))
+check('perf.off_clears', not (app.settings.get('perf_mode') or {}).get('active'))
+shot('power')
+# zamanlanmis bakim
+app.tabs.select('Zamanlanmış bakım'); pump(0.2)
+app.settings['bb_selected'] = ['system.tmp', 'firefox.cookies', 'system.free_disk_space', 'chrome.cache']
+_ssc = sys.modules['sc_sched']
+_fb = _ssc.core.find_bleachbit
+_ssc.core.find_bleachbit = lambda: r'C:\BB\bleachbit_console.exe'
+app.ms_time.set('9:05')
+app.ms_day.set('Çarşamba')
+app.ms_save()
+_ssc.core.find_bleachbit = _fb
+_sj = _st9[-1]
+_si = _items9(_sj)
+_scr = (m.core.APP_DATA_DIR / 'scheduled' / 'maint.ps1').read_text(encoding='utf-8-sig')
+check('sched.save', 'maint-sched-set' in _sj.cmd and _si[0].endswith('maint.ps1') and _si[1:3] == ['Wednesday', '09:05'], _si)
+check('sched.script', "--clean 'system.tmp' 'chrome.cache'" in _scr and 'cookies' not in _scr and 'free_disk_space' not in _scr
+      and 'upgrade --all' in _scr and 'AddDays(-7)' in _scr, _scr[:400])
+_sj.on_done(_J9([]))
+_st9[-1].on_done(_J9([{'type': 'maint-sched', 'installed': True, 'day': 'Wednesday', 'time': '09:05', 'next_run': '2026-12-16 09:05'}]))
+check('sched.status', app.ms_state.get().startswith('Açık · Çarşamba 09:05'), app.ms_state.get())
+(m.core.APP_DATA_DIR / 'scheduled' / 'last.json').write_text(json.dumps({'finished': '2026-12-13 11:02', 'steps': [
+    {'name': 'temp', 'ok': True, 'text': '12 dosya'}, {'name': 'update', 'ok': False, 'text': 'hata'}]}), encoding='utf-8')
+app._ms_render()
+check('sched.last', '✓ Geçici dosyalar: 12 dosya' in app.ms_last.get() and '✗ Uygulama güncellemeleri' in app.ms_last.get())
+shot('sched')
+# cift dosyalar
+app.tabs.select('Çift dosyalar'); pump(0.2)
+_dj = {'1048576': [[{'path': '/d/a.bin', 'size': 1048576, 'modified_date': 10, 'hash': 'h'}, {'path': '/e/a.bin', 'size': 1048576, 'modified_date': 20, 'hash': 'h'}]],
+       '5000000': [[{'path': '/v1.mp4', 'size': 5000000, 'modified_date': 1, 'hash': 'k'}, {'path': '/v2.mp4', 'size': 5000000, 'modified_date': 2, 'hash': 'k'},
+                    {'path': '/c/v3.mp4', 'size': 5000000, 'modified_date': 3, 'hash': 'k'}]]}
+app.dp_groups = sys.modules['care_dupes'].parse_json(json.dumps(_dj))
+app._dp_render()
+check('dupes.render', sum(1 for _p in app.dp_tree.payload.values() if _p) == 5 and '3 kopya' in app.dp_tree.tree.item('g0', 'text'), app.dp_tree.tree.item('g0', 'text'))
+app.dp_autosel('newest')
+_dsel = sorted(p['path'] for p in app.dp_tree.checked_payloads() if p)
+check('dupes.autosel', _dsel == ['/d/a.bin', '/v1.mp4', '/v2.mp4'] and 'seçili 3 dosya' in app.dp_state.get(), _dsel)
+for _iid, _p in app.dp_tree.payload.items():
+    if _p and _p['path'] == '/c/v3.mp4':
+        app.dp_tree.set_checked(_iid, True)
+_n9 = len(_st9)
+app.dp_recycle()
+check('dupes.keeps_one', len(_st9) == _n9 + 1 and _st9[-1] == 'warn')
+app.dp_autosel('oldest')
+app.dp_recycle()
+_rj = _st9[-1]
+check('dupes.recycle', 'recycle-paths' in _rj.cmd and sorted(_rj.cmd[_rj.cmd.index('-Paths') + 1].split('|')) == ['/c/v3.mp4', '/e/a.bin', '/v2.mp4'])
+_rj.on_done(_J9([{'type': 'recycle', 'path': '/c/v3.mp4', 'ok': True}, {'type': 'recycle', 'path': '/e/a.bin', 'ok': True},
+                 {'type': 'recycle', 'path': '/v2.mp4', 'ok': False}]))
+check('dupes.after_recycle', len(app.dp_groups) == 1 and len(app.dp_groups[0]['files']) == 2, app.dp_groups)
+shot('dupes')
+# gizlilik paketi
+app.tabs.select('İnce ayarlar'); pump(0.2)
+_n9 = len(_st9)
+app.tw_privacy_pack()
+_names = [p['id'] for p in app.tw_tree.checked_payloads() if p]
+check('privacy.pack', 'tweak-advertising-id' in _names and 'tweak-cross-device-clipboard' in _names and not any(n.startswith('svc-') for n in _names)
+      and len(_st9) > _n9, _names)
+app.start = _real9
+# CMX Flex temalari ve renkli menu simgeleri
+check('theme.cmx', {'agfo-cmx-flex', 'agfo-cmx-bordo'} <= set(theme.theme_keys()))
+_ico = [p.get('img') for p in app.tabs.pages]
+check('nav.icons', all(_ico) and len(_ico) == 34, sum(1 for i in _ico if i))
+_cur9 = m.THEME_KEY
+app.apply_theme('agfo-cmx-bordo'); pump(0.2); shot('cmx-bordo')
+app.apply_theme('agfo-cmx-flex'); pump(0.2); shot('cmx-flex')
+app.apply_theme(_cur9); pump(0.2)
 # 4.8 Store kipi: guncelleyici acilmaz, GitHub denetimi calismaz
 _scm = sys.modules['sc_common']; _inf = _scm.messagebox.showinfo; _said = []
 _scm.messagebox.showinfo = lambda *a, **k: _said.append(a)
