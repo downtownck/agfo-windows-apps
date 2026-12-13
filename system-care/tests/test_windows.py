@@ -78,6 +78,7 @@ import care_power as _pw  # noqa: E402
 import care_sched as _sch  # noqa: E402
 import care_dupes as _dp  # noqa: E402
 import care_navicons as _ni  # noqa: E402
+import care_core as core  # noqa: E402
 def _it9(xs):
     return _b9.b64encode(json.dumps([str(x) for x in xs]).encode('utf-8')).decode('ascii')
 def _d9(lines, typ):
