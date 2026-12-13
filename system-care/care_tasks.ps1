@@ -961,7 +961,7 @@ switch($Action) {
    $t=Get-ScheduledTask -TaskPath '\AGFO\' -TaskName 'System Care bakim' -ErrorAction Stop
    $r.installed=$true; $r.enabled=([string]$t.State -ne 'Disabled'); $r.user=[string]$t.Principal.UserId
    $tr=@($t.Triggers)[0]
-   if($tr) { try { $r.time=([datetime]$tr.StartBoundary).ToString('HH:mm') } catch {}; try { $dw=$tr.DaysOfWeek; if("$dw" -match '^\d+$') { $m=[int]$dw; $r.day=(@(@('Sunday',1),@('Monday',2),@('Tuesday',4),@('Wednesday',8),@('Thursday',16),@('Friday',32),@('Saturday',64)) | Where-Object { $m -band $_[1] } | ForEach-Object { $_[0] }) -join ',') } else { $r.day=(@($dw) -join ',') } } catch {} }
+   if($tr) { try { $r.time=([datetime]$tr.StartBoundary).ToString('HH:mm') } catch {}; try { $dw=$tr.DaysOfWeek; if("$dw" -match '^\d+$') { $m=[int]$dw; $r.day=(@(@('Sunday',1),@('Monday',2),@('Tuesday',4),@('Wednesday',8),@('Thursday',16),@('Friday',32),@('Saturday',64)) | Where-Object { $m -band $_[1] } | ForEach-Object { $_[0] }) -join ',' } else { $r.day=(@($dw) -join ',') } } catch {} }
    $i=$t | Get-ScheduledTaskInfo
    if($i.LastRunTime -and $i.LastRunTime.Year -gt 2000) { $r.last_run=$i.LastRunTime.ToString('yyyy-MM-dd HH:mm') }
    if($i.NextRunTime) { $r.next_run=$i.NextRunTime.ToString('yyyy-MM-dd HH:mm') }
