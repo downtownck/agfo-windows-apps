@@ -214,6 +214,7 @@ class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, Tweaks
 
         bottom = tk.Frame(paned, bg=BG)
         paned.add(bottom, stretch='never', minsize=int(140 * self.scale))
+        self._chrome = (top, st, nav, bottom)
         bar = tk.Frame(bottom, bg=BG); bar.pack(fill='x', pady=(8, 0))
         tk.Label(bar, text='İŞLEM GÜNLÜĞÜ', bg=BG, fg=ACCENT, font=('Segoe UI', 10, 'bold')).pack(side='left')
         self.mkbtn(bar, 'Günlük klasörünü aç', self.open_logs, 'ghost', small=True).pack(side='right')
@@ -225,6 +226,22 @@ class App(EnginesPage, CleanPage, ProgramsPage, BloatPage, OrganizerPage, Tweaks
         self.write('AGFO System Care %s — motorlar bu pencerede çalışır; hiçbir işlem web sayfasına yönlendirmez.\n' % VERSION)
         if not self.admin:
             self.write('Not: sürücü kurulumu, SDIO, DISM/SFC ve geri yükleme noktası yönetici ister.\n')
+
+    def big_view(self, on):
+        """SSH terminali icin: ust baslik, durum satiri, sol menu ve gunluk gizlenir / geri gelir."""
+        top, st, nav, bottom = self._chrome
+        if on:
+            for w in (top, st, nav):
+                w.pack_forget()
+            self.paned.forget(bottom)
+            self.main.pack_configure(padx=8, pady=8)
+        else:
+            self.main.pack_configure(padx=22, pady=(0, 16))
+            first = self.gh_banner if self.gh_banner.winfo_manager() else self.main
+            top.pack(fill='x', padx=22, pady=(16, 6), before=first)
+            st.pack(fill='x', padx=22, pady=8, after=top)
+            nav.pack(side='left', fill='y', padx=(0, 10), before=self.paned)
+            self.paned.add(bottom, stretch='never', minsize=int(140 * self.scale))
 
     # ------------------------------------------------------------------ gezinme ve gorunum
     def nav_pages(self):

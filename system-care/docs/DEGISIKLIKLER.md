@@ -2,6 +2,14 @@
 
 > 4.8'den itibaren AI asistan kaldırıldı; VPN çıkış sunucuları kullanıcı tanımlıdır. Aşağıdaki eski notlar o sürümleri anlatır.
 
+## 4.8'de ne değişti — Genel kullanım ve Microsoft Store hazırlığı
+- **VPN › çıkış sunucuları artık sizin tanımladıklarınız:** "Ekle…" ile ad, Tailscale makine adı, tür (Linux sunucu / NAS Docker) ve isteğe bağlı konum etiketi girin; listeden seçip **Kur / onar**: Linux sunucu için tek satırlık komut (SSH ile doğrudan da çalıştırılabilir), NAS için Docker Compose ayarı. **Profil kaydet / yükle** listeyi bir dosyayla başka bilgisayara taşır. Sunucu bilgileri yalnız bu bilgisayardaki ayarlarda durur.
+- **AI asistan kaldırıldı** (sayfa ve diğer sayfalardaki AI düğmeleri). Dosya düzenindeki yerel AI (Ollama) yerinde.
+- **Microsoft Store kipi:** Store paketinden çalışırken uygulama içi GitHub güncelleyicisi kapanır (güncellemeyi Store yapar). `packaging/store/` MSIX paket bildirimi ve derleme betiği içerir.
+- Ağ testlerinde örnek alan adı `example.com`.
+
+Önceki sürümlerin değişiklikleri: `docs/DEGISIKLIKLER.md`.
+
 ## 4.7'de ne değişti — NVIDIA SSD yazma bekçisi
 **Donanım › NVIDIA › SSD yazma bekçisi (nvlog):** 621.14 ve 621.24 sürücülerinde NVDisplay.Container.exe (NVIDIA Display Container LS servisi) boşta bile `nvlog.nvlgstg` dosyasını sürekli yeniden yazıyor; raporlarda saatte ~30 GB. 621.35 hotfix'i bazı bilgisayarlarda yazmayı yalnız bir süre azaltıyor.
 - **Ölç:** NVDisplay.Container'ın yazma hızını 15 saniye ölçer (MB/GB saat), nvlog dosyasının boyutu, sürücü sürümü (sorunlu / hotfix), engel ve bekçi durumu.

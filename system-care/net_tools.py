@@ -6,7 +6,7 @@ bilgisayarda, SuperTools ile ayni %LOCALAPPDATA%\\AGFO-MultiSubnet-Scanner klaso
 ya da depoya girmez; iki uygulama ayni dosyalari kullandigi icin tasima/kopyalama da gerekmez.
 
 scanner_core, supertools_core, ssh_* ve supertools_ui modulleri supertools/ klasorundekilerle bayt bayt aynidir
-(testler denetler). Bu dosya yalnizca System Care'e baglayan katmandir.
+(testler denetler). Bu dosya yalnizca System Care'e baglayan katmandir; SSH sayfalari ve terminal net_ssh.py'dedir.
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from tkinter import filedialog, messagebox, scrolledtext, ttk
 import webbrowser
 
 import scanner_core as core
+from net_ssh import SshPages
 from supertools_ui import SuperToolsMixin
 
 
@@ -36,7 +37,7 @@ def safe_start_process(argv, timeout=None):
     return core.hidden_run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, check=False)
 
 
-class NetTools(SuperToolsMixin, tk.Frame):
+class NetTools(SshPages, SuperToolsMixin, tk.Frame):
     """Gorunmez bir tk.Frame: SuperTools'un mixin'i bu nesne uzerinde calisir, sayfalar System Care'in NavBook sayfalarina kurulur.
     Ayri bir nesne oldugu icin SuperTools'un yontem adlari System Care'in App sinifiyla cakismaz."""
 
@@ -105,6 +106,9 @@ class NetTools(SuperToolsMixin, tk.Frame):
             current = self.tabs.select()
         except tk.TclError:
             return
+        ws = getattr(self, 'ssh_workspace', None)
+        if ws is not None and ws.big and current != str(self._pages.get('ssh_sessions')):
+            ws.toggle_big(False)
         if not self.discovered and 'scan' in self._pages and current == str(self._pages['scan']):
             self.discovered = True
             self._discover_async()
@@ -132,6 +136,8 @@ class NetTools(SuperToolsMixin, tk.Frame):
                 walk(ch)
         for page in self._pages.values():
             walk(page)
+        if hasattr(self, 'ssh_workspace'):
+            self.ssh_workspace.retheme()
 
     def close(self):
         self.cancel.set()
@@ -150,7 +156,7 @@ class NetTools(SuperToolsMixin, tk.Frame):
         if profile is None:
             return False
         if not messagebox.askyesno(title, '"%s" (%s@%s) sunucusunda şu komut çalıştırılsın mı?\n\n%s\n\n'
-                                   'sudo parola sorarsa SSH oturumları sayfasında "Girişi gizle"yi işaretleyip parolayı gönderin.'
+                                   'sudo parola sorarsa terminale yazın; yazarken görünmez.'
                                    % (profile.name, profile.username, profile.host, command)):
             return False
         self._pending_cmd[profile.id] = command
@@ -399,10 +405,13 @@ class NetTools(SuperToolsMixin, tk.Frame):
                 self._handle(kind, payload)
         except queue.Empty:
             pass
-        if self.winfo_exists():
-            self.after(100, self._poll_queue)
+        finally:                                                      # tek bir iletideki hata donguyu durdurmasin
+            if self.winfo_exists():
+                self.after(self._ssh_pump(), self._poll_queue)
 
     def _handle(self, kind, payload):
+        if self._ssh_message(kind, payload):
+            return
         if kind == 'suggestions':
             self.network_suggestions = payload
             self.suggestions.delete(0, 'end')
@@ -483,37 +492,16 @@ class NetTools(SuperToolsMixin, tk.Frame):
         elif kind == 'ssh_live_connected':
             session_id, transport, label, remembered = payload
             if self.ssh_workspace.set_status(session_id, 'Bağlı', transport=transport, closed=False):
-                self.ssh_workspace.append(session_id, '\n[Bağlandı: %s]\n' % label)
                 self._ssh_update_remember_status()
-                self.ssh_status_var.set('SSH bağlantısı kuruldu: ' + label + (' · Parola geçici şifreli kasaya kaydedildi.' if remembered else ''))
-                self._log('Dahili SSH bağlantısı: ' + label + ' (parola kaydedilmedi)')
+                self.ssh_status_var.set('SSH bağlantısı kuruldu: ' + label + (' · Parola kasaya kaydedildi.' if remembered else ''))
+                self._log('SSH bağlantısı: ' + label)
                 record = self.ssh_workspace.get(session_id)
                 cmd = self._pending_cmd.pop(getattr(getattr(record, 'profile', None), 'id', None), None)
                 if cmd:
                     self.after(700, lambda s=session_id, c=cmd: self._ssh_send_for_session(s, c + '\n'))
                     self._log('Komut oturuma gönderildi: ' + label)
-        elif kind == 'ssh_live_data':
-            self._ssh_receive_live(*payload)
-        elif kind == 'ssh_live_closed':
-            if self.ssh_workspace.get(payload):
-                self.ssh_workspace.set_status(payload, 'Kapandı', closed=True)
-                self.ssh_workspace.append(payload, '\n[Uzak SSH oturumu kapandı.]\n')
         elif kind == 'ssh_vault_warning':
             messagebox.showwarning('SSH parola kasası', payload)
-        elif kind == 'ssh_live_error':
-            session_id, description, auth_error, retry, profile = payload
-            record = self.ssh_workspace.get(session_id)
-            if record and not record.cancelled:
-                self.ssh_workspace.set_status(session_id, 'Bağlantı hatası', closed=True)
-                self.ssh_workspace.append(session_id, '\n[Bağlantı kurulamadı: %s]\n' % description)
-                self.ssh_status_var.set(description)
-                self._ssh_update_remember_status()
-                if auth_error and retry == 0 and messagebox.askyesno('SSH parola hatası', description + '\n\nYeni bir sekmede yeniden denemek ister misiniz?'):
-                    self.after(100, lambda p=profile: self._ssh_open_password(failed=True, profile_override=p))
-                elif not auth_error:
-                    self._pending_cmd.pop(getattr(profile, 'id', None), None)
-                    messagebox.showwarning('SSH bağlantısı', description + '\n\nSSH kapalı olabilir: NAS/sunucu ayarlarında SSH hizmetini açın '
-                                           've adres/port bilgisini denetleyin.')
 
     def _result_values(self, r):
         return (r.ip, r.hostname or '-', r.mac or '-', r.services, 'Evet' if r.ping else 'Hayır', r.detected_via or '-',

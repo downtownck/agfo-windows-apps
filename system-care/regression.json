@@ -1,6 +1,6 @@
 {
  "project": "agfo-system-care",
- "version": "4.9.0",
+ "version": "4.10.0",
  "contract_version": 3,
  "public_surfaces": {
   "tabs": [
@@ -875,6 +875,13 @@
    "purpose": "4.9: zamanlanmis bakim (yalniz kendi betigi, gercek kayit/calistir/kaldir), guc planlari ve performans modu (onceki plan ve Oyun Modu birebir geri), Czkawka cift dosya (sabit SHA-256, sistem klasorleri haric, her gruptan bir dosya kalir, Geri Donusum), gizlilik paketi, CMX Flex temalari, renkli menu simgeleri",
    "type": "unit+gui+windows",
    "script": "tests/test_core.py::power_sched_dupes_icons, tests/test_gui_nav.py (power.*, perf.*, sched.*, dupes.*, privacy.pack, theme.cmx, nav.icons), tests/test_windows.py (power/perf/sched/dupes/navicons real)",
+   "required_for_package": true
+  },
+  {
+   "id": "SC-099",
+   "purpose": "4.10: SSH terminali (net_ssh.py, ssh_term.py, ssh_putty.py): xterm-256color ekran cekirdegi (tam ekran uygulamalar, renk, kaydirma bolgesi, genis karakter, bozuk dizi), AltGr'li Turkce klavye, sag tik yapistirma / secince kopyalama, pencere boyutunun sunucuya iletilmesi, Buyut / alt alta iki, yeniden baglanma, yogun ciktida arayuzun donmamasi; PuTTY oturumlarini ice alma, .ppk surum 2-3 (RSA, Ed25519, ECDSA; sifreli ve butunluk denetimli), Pageant / ssh-agent, parola yalniz gerekince; parola diske yazilmaz",
+   "type": "unit+gui",
+   "script": "tests/test_ssh.py",
    "required_for_package": true
   }
  ]
